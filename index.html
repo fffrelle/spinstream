@@ -2518,7 +2518,7 @@
   $("shareFocus").checked = false;   // décoché à chaque chargement
   function shareLink() {
     const data = { i: items, s: +speed.value, e: elim.checked ? 1 : 0 };
-    // tous les réglages cochés (sauf le mode prank, qui doit rester secret, et la langue de chacun)
+    // tous les réglages cochés (sauf la langue de chacun), mode prank et son ordre compris
     const pressed = sel => document.querySelector(sel + ' button[aria-pressed="true"]');
     data.o = {
       m: pressed("#siteModes")?.dataset.mode || "light",
@@ -2534,6 +2534,7 @@
       gs: isGreen() ? 1 : 0,
       pm: $("shareFocus").checked || isFocus() ? 1 : 0
     };
+    if (prankEl.checked) { data.o.pk = 1; if (prankQueue.length) data.o.pq = prankQueue; }
     if (colors.some(Boolean)) data.c = colors;
     const ti = $("wheelTitle").value.trim();
     if (ti) data.t = ti;
@@ -2914,6 +2915,9 @@
     countdownOpt.checked = o.cd === 1;
     mysteryEl.checked = o.my === 1; slots = null;
     if (o.gs === 1 || isGreen()) setGreen(o.gs === 1);
+    prankEl.checked = o.pk === 1;
+    prankQueue = o.pk === 1 && Array.isArray(o.pq) ? o.pq.filter(n => typeof n === "string" && items.includes(n)).slice(0, 500) : [];
+    savePrank(); renderPrank();
     if (o.pm === 1 || isFocus()) setFocus(o.pm === 1);
     drawWheel();
   }
