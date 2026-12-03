@@ -1354,6 +1354,7 @@
   const b64enc = str => { let bin = ""; new TextEncoder().encode(str).forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
   const b64dec = code => { const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/")); return new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))); };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
+  let pendingOpts = null;   // réglages Fun / Modes venus d'un lien, appliqués une fois la page prête
   function loadFromHash() {
     const m = /^#r=([\w-]+)$/.exec(location.hash);
     if (!m) return false;
@@ -1376,6 +1377,7 @@
       }
       if (Number.isFinite(d.s)) speed.value = Math.max(0, Math.min(60, Math.round(d.s)));
       elim.checked = d.e === 1;
+      pendingOpts = d.o && typeof d.o === "object" ? d.o : null;
       showSpeed();
     } catch {}
     // on retire le code de l'adresse : un rafraîchissement revient aux valeurs par défaut, comme d'habitude
@@ -2507,6 +2509,20 @@
   // ---------- Copier le lien ----------
   function shareLink() {
     const data = { i: items, s: +speed.value, e: elim.checked ? 1 : 0 };
+    // tous les réglages cochés (sauf le mode prank, qui doit rester secret, et la langue de chacun)
+    const pressed = sel => document.querySelector(sel + ' button[aria-pressed="true"]');
+    data.o = {
+      m: pressed("#siteModes")?.dataset.mode || "light",
+      cu: pressed("#cursors")?.dataset.cursor || "default",
+      w: wheelTheme,
+      so: soundName,
+      vo: Math.round(volume * 100),
+      d: drumsEl.checked ? 1 : 0,
+      v: voiceEl.checked ? 1 : 0,
+      su: $("suspense").checked ? 1 : 0,
+      cd: countdownOpt.checked ? 1 : 0,
+      my: mysteryEl.checked ? 1 : 0
+    };
     if (colors.some(Boolean)) data.c = colors;
     const ti = $("wheelTitle").value.trim();
     if (ti) data.t = ti;
@@ -2538,7 +2554,7 @@
     if (spinning || !/^#r=/.test(location.hash)) return;
     closeModal(); closePaste(); closeColorPop();
     prankQueue = [];
-    if (loadFromHash()) render();
+    if (loadFromHash()) { applyOpts(); render(); }
   });
 
   function refreshExtras() {
@@ -2864,6 +2880,31 @@
       setTimeout(() => sfx().final(), 560);
     });
   });
+
+  // applique les réglages d'un lien partagé, sans jouer les aperçus sonores ni la voix
+  function applyOpts() {
+    const o = pendingOpts; pendingOpts = null;
+    if (!o) return;
+    if (["light", "grey", "dark"].includes(o.m)) setSiteMode(o.m);
+    if (o.cu === "default" || CURSORS[o.cu]) setCursor(o.cu);
+    if (THEMES[o.w]) {
+      wheelTheme = o.w;
+      document.querySelectorAll("#wthemes button").forEach(x => x.setAttribute("aria-pressed", x.dataset.wtheme === o.w));
+      drawFrame();
+    }
+    if (["classic", "deep", "fun"].includes(o.so)) {
+      soundName = o.so;
+      document.querySelectorAll('input[name="sound"]').forEach(r => { r.checked = r.value === o.so; });
+    }
+    if (Number.isFinite(o.vo)) setVolume(Math.max(0, Math.min(100, o.vo)) / 100);
+    drumsEl.checked = o.d === 1;
+    voiceEl.checked = o.v === 1;
+    $("suspense").checked = o.su === 1;
+    countdownOpt.checked = o.cd === 1;
+    mysteryEl.checked = o.my === 1; slots = null;
+    drawWheel();
+  }
+  applyOpts();
 
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && isFocus() && !$("modal").classList.contains("open") && !$("confirmModal").classList.contains("open") && !pasteModal.classList.contains("open")) setFocus(false);
