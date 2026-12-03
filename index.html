@@ -1352,7 +1352,7 @@
   const elim = document.getElementById("eliminate");
   elim.checked = store.get("roue.elim", false);
   const speed = document.getElementById("speed"), speedOut = document.getElementById("speedOut");
-  speed.value = store.get("roue.speed", 5);
+  speed.value = store.get("roue.speed", 10);
   const showSpeed = () => { speedOut.textContent = +speed.value === 0 ? t("instant") : speed.value + " " + t("unit"); };
   showSpeed();
   speed.addEventListener("input", () => { showSpeed(); store.set("roue.speed", +speed.value); });
