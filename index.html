@@ -1,0 +1,2909 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roue de tirage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --panel: #ffffff;
+    --ink: #1c1b29;
+    --muted: #7a7889;
+    --line: #e7e4dc;
+    --gold: #e9b93a;
+    --gold-dark: #b8871b;
+    --red: #e23a48;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Poppins", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    position: relative;
+    min-height: 66px;
+    padding: 14px 20px 0;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+  }
+  /* ---------- Paramètres ---------- */
+  .settings {
+    position: absolute; top: 14px; left: 16px; z-index: 5; text-align: left;
+    display: flex; align-items: center; gap: 2px; padding: 4px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(28,27,41,.05);
+  }
+  .tb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  /* en mode présentation, seul le bouton pour revenir reste : pas de cadre autour */
+  html.focus-mode .settings { background: none; border-color: transparent; box-shadow: none; }
+  html.focus-mode .tb-sep { display: none; }
+  /* ---------- Mode présentation : il ne reste que la roue, « Tourner » et STOP ---------- */
+  /* ---------- Fond vert (incrustation OBS) ---------- */
+  html.green-screen body { background: #00ff00 !important; }
+  html.green-screen .wheel-wrap { filter: none; }          /* pas d'ombre grise autour de la roue : détourage propre */
+  html.green-screen .spin-btn { box-shadow: 0 4px 0 var(--gold-dark); }
+  /* sur fond vert, pas de transparence (sinon le STOP grisé serait en partie détouré) */
+  html.green-screen .stop-btn:disabled { opacity: 1; filter: grayscale(.85) brightness(.85); }
+  html.green-screen header h1, html.green-screen header p { color: #0b3d0b; }
+  .green-btn[aria-pressed="true"] { color: #0a8f2a; }
+  .green-btn[aria-pressed="true"] .screen { fill: #00ff00; stroke: #0a8f2a; }
+  .focus-btn .exit { display: none; }
+  html.focus-mode .focus-btn .enter { display: none; }
+  html.focus-mode .focus-btn .exit { display: block; }
+  html.focus-mode header h1, html.focus-mode header p,
+  html.focus-mode .panel, html.focus-mode #greenBtn, html.focus-mode #muteBtn, html.focus-mode #modesBtn, html.focus-mode #funBtn, html.focus-mode #gear, html.focus-mode .settings-pop { display: none !important; }
+  html.focus-mode header { padding: 0; min-height: 0; }
+  html.focus-mode main { grid-template-columns: 1fr; max-width: none; padding-top: 28px; }
+  html.focus-mode .wheel-wrap {
+    width: min(100%, 900px, max(280px, calc((100vh - 150px) / 1.04)));
+    width: min(100%, 900px, max(280px, calc((100svh - 150px) / 1.04)));
+  }
+  /* en mode présentation, le titre (s'il y en a un) prend un peu de hauteur */
+  html.focus-mode.has-title .wheel-wrap {
+    width: min(100%, 900px, max(280px, calc((100vh - 215px) / 1.04)));
+    width: min(100%, 900px, max(280px, calc((100svh - 215px) / 1.04)));
+  }
+  /* le bouton pour revenir reste là, presque invisible, et réapparaît au survol */
+  html.focus-mode .focus-btn { opacity: .12; transition: opacity .25s; }
+  html.focus-mode .focus-btn:hover, html.focus-mode .focus-btn:focus-visible { opacity: 1; }
+  .theme-btn .moon { display: block; }
+  .theme-btn .sun { display: none; }
+  [data-theme="dark"] .theme-btn .moon { display: none; }
+  [data-theme="dark"] .theme-btn .sun { display: block; }
+  .theme-btn:hover { transform: rotate(-15deg); }
+  .gear {
+    width: 34px; height: 34px;
+    display: grid; place-items: center;
+    border: none; background: none; padding: 0;
+    color: var(--muted); border-radius: 10px; cursor: pointer;
+    transition: color .15s, background .15s, transform .4s;
+  }
+  .gear:hover { color: var(--ink); background: rgba(28,27,41,.05); }
+  .gear[aria-expanded="true"] { color: var(--ink); transform: rotate(60deg); }
+  .gear svg { width: 18px; height: 18px; }
+  .settings-pop {
+    position: absolute; top: calc(100% + 8px); left: 0;
+    width: 280px;
+    max-height: calc(100vh - 70px);
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 14px 34px rgba(28,27,41,.14);
+    padding: 16px;
+    display: none;
+  }
+  .settings-pop.open { display: block; animation: pop .16s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
+  .settings-pop h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .pop-title { margin: 0 0 14px; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .pop-title svg { width: 18px; height: 18px; color: var(--gold-dark); }
+  .settings-pop p.pop-section {
+    margin: 18px -16px 10px; padding: 12px 16px 0;
+    border-top: 1px solid var(--line);
+    font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-dark);
+  }
+  .pop-title + .pop-section { margin-top: 0; }
+  .fun-btn[aria-expanded="true"], .fun-btn:hover,
+  .modes-btn[aria-expanded="true"], .modes-btn:hover { color: var(--gold-dark); }
+  /* raccourcis clavier */
+  .kbd-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 12px; }
+  .kbd-list li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .kbd-list kbd {
+    min-width: 48px; text-align: center; font: 600 11px Poppins, system-ui, sans-serif;
+    padding: 3px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px;
+    background: var(--bg); color: var(--ink);
+  }
+  /* mode élimination */
+  .settings-pop .elim-need { color: var(--red); margin: 8px 0 0; }
+  .settings-pop .elim-hint { margin: 8px 0 0; }
+  .elim-banner {
+    position: fixed; top: 16px; right: 16px; z-index: 6;
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 5px 5px 14px; border-radius: 999px;
+    background: var(--ink); color: var(--bg);
+    font-size: 13px; font-weight: 600;
+    box-shadow: 0 8px 22px rgba(0,0,0,.2);
+    animation: pop .2s ease-out;
+  }
+  .elim-banner[hidden] { display: none; }
+  [dir="rtl"] .elim-banner { right: auto; left: 16px; }
+  .elim-banner button {
+    font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    padding: 5px 12px; border: none; border-radius: 999px; background: var(--red); color: #fff;
+  }
+  .elim-banner button:hover { background: #c92e3b; }
+  .settings-pop p { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+  .sound-opt {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px; margin-bottom: 6px;
+    border: 1px solid var(--line); border-radius: 12px;
+    cursor: pointer; font-size: 13px;
+    transition: border-color .15s, background .15s;
+  }
+  .sound-opt:hover { background: var(--bg); }
+  .sound-opt input { accent-color: var(--gold-dark); margin: 0; }
+  .sound-opt:has(input:checked) { border-color: var(--gold); background: #fdf7e6; }
+  .sound-opt span { flex: 1; }
+  .sound-opt strong { display: block; font-weight: 600; }
+  .sound-opt small { color: var(--muted); font-size: 11px; }
+  .langs { display: flex; gap: 6px; margin: 8px 0 2px; }
+  .langs button {
+    flex: 1; padding: 0; border: 2px solid transparent; border-radius: 8px;
+    background: none; cursor: pointer; line-height: 0; overflow: hidden;
+    transition: border-color .15s, transform .15s;
+  }
+  .langs button:hover { transform: translateY(-1px); }
+  .langs button svg { width: 100%; height: auto; aspect-ratio: 3 / 2; display: block; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .langs button[data-lang="ja"] svg { outline: 1px solid var(--line); outline-offset: -1px; }
+  .langs button[aria-pressed="true"] { border-color: var(--gold); }
+  .cursors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .cursors button {
+    font: inherit; padding: 8px 2px 6px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: none; color: var(--ink); cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .cursors button:hover { background: var(--bg); }
+  .cursors button[aria-pressed="true"] { border-color: var(--gold); background: #fdf7e6; }
+  [data-theme="dark"] .cursors button[aria-pressed="true"] { background: rgba(233,185,58,.12); }
+  .cursors small { font-size: 10px; line-height: 1.2; text-align: center; color: var(--muted); }
+  .cur-prev { width: 28px; height: 28px; display: grid; place-items: center; }
+  .cur-prev svg { width: 28px; height: 28px; }
+  /* curseur personnalisé appliqué à tout le site (sauf les champs texte, qui gardent la barre d'écriture) */
+  html.custom-cursor, html.custom-cursor * { cursor: var(--cur) !important; }
+  html.custom-cursor input[type="text"] { cursor: text !important; }
+  .settings-pop hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+  .settings-pop .toggle { padding: 10px; }
+  .prank-box { display: none; margin-top: 12px; }
+  .prank-box.show { display: block; }
+  .prank-box .label { font-size: 12px; font-weight: 600; margin: 0 0 6px; color: var(--ink); }
+  .prank-pool { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+  .prank-pool button {
+    font: inherit; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    padding: 4px 9px; border-radius: 999px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .prank-pool button:hover { border-color: var(--gold); background: #fdf7e6; }
+  .prank-pool i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .prank-queue { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; counter-reset: q; }
+  .prank-queue li {
+    counter-increment: q;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; padding: 5px 6px 5px 8px;
+    background: var(--bg); border-radius: 9px;
+  }
+  .prank-queue li::before {
+    content: counter(q);
+    width: 18px; height: 18px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 50%; background: var(--ink); color: #fff;
+    font-size: 10px; font-weight: 600;
+  }
+  .prank-queue li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prank-queue li.stale span { color: var(--muted); text-decoration: line-through; }
+  .prank-queue .del { width: 22px; height: 22px; font-size: 15px; }
+  .prank-empty { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+  .prank-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .prank-foot small { font-size: 11px; color: var(--muted); }
+  header h1 {
+    margin: 0;
+    font-weight: 800;
+    font-size: clamp(22px, 2.4vw, 28px);
+    letter-spacing: -0.02em;
+  }
+  /* petit écran : la barre d'outils passe au-dessus du titre */
+  @media (max-width: 640px) {
+    header { flex-direction: column; align-items: flex-start; padding: 12px 14px 0; }
+    .settings { position: relative; top: 0; left: 0; }
+    [dir="rtl"] .settings { right: 0; }
+    header h1 { align-self: center; margin-top: 10px; }
+  }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+  main {
+    flex: 1;
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 12px 16px 40px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- Roue ---------- */
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .wheel-wrap {
+    position: relative;
+    /* la roue + le bouton « Tourner » tiennent toujours dans la hauteur de l'écran */
+    width: min(100%, 640px, max(280px, calc((100vh - 252px) / 1.04)));
+    width: min(100%, 640px, max(280px, calc((100svh - 252px) / 1.04)));
+    aspect-ratio: 1 / 1.04;
+    filter: drop-shadow(0 18px 30px rgba(28, 27, 41, 0.22));
+  }
+  .wheel-wrap canvas {
+    position: absolute;
+    left: 0; bottom: 0;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  #wheel { will-change: transform; }
+  /* la roue (carrée) tourne à l'intérieur d'un disque fixe : ses coins ne dépassent jamais,
+     donc la page ne change pas de taille pendant la rotation (plus d'écran qui bouge) */
+  .wheel-clip {
+    position: absolute;
+    left: 0; bottom: 0;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  /* on peut attraper la roue et la lancer à la main */
+  .wheel-wrap { cursor: grab; touch-action: none; container-type: inline-size; }
+  .wheel-wrap.grabbing { cursor: grabbing; }
+
+  /* ---------- Titre de la roue ---------- */
+  .stage input.wheel-title {
+    flex: none; width: min(100%, 620px);
+    text-align: center; font-weight: 800; font-size: clamp(20px, 2.6vw, 30px); line-height: 1.2;
+    padding: 4px 12px; margin-bottom: -14px;
+    background: transparent; border: 1px dashed transparent; border-radius: 12px; color: var(--ink);
+  }
+  .stage input.wheel-title:hover { border-color: var(--line); }
+  .stage input.wheel-title:focus { border-color: var(--gold); background: var(--panel); }
+  .stage input.wheel-title::placeholder { color: var(--muted); opacity: .6; font-weight: 600; font-size: 15px; }
+  html.focus-mode .stage input.wheel-title:placeholder-shown { display: none; }
+  html.focus-mode .stage input.wheel-title { font-size: clamp(26px, 4vw, 52px); }
+  html.focus-mode .stage input.wheel-title:not(:focus) { border-color: transparent; background: transparent; }
+
+  /* ---------- Compte à rebours ---------- */
+  .countdown {
+    position: absolute; left: 50%; top: 52%; z-index: 4;
+    transform: translate(-50%, -50%);
+    font-weight: 900; font-size: 34cqw; line-height: 1;
+    color: #fff; -webkit-text-stroke: 1.6cqw #1c1b29; paint-order: stroke fill;
+    text-shadow: 0 1.2cqw 3cqw rgba(0,0,0,.35);
+    pointer-events: none; opacity: 0;
+  }
+  .countdown.show { animation: cd .8s ease-out forwards; }
+  @keyframes cd {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+    22%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    75%  { opacity: 1; transform: translate(-50%, -50%) scale(.96); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(.8); }
+  }
+  .hub {
+    position: absolute;
+    left: 50%;
+    top: calc(4% + 48%);
+    width: 22%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border: none;
+    border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
+    background: radial-gradient(circle at 50% 40%, #f7cf55, #e2a91f 70%);
+    box-shadow: 0 0 0 4px #d39c1c, 0 0 0 7px #f3cf6b, 0 6px 14px rgba(0,0,0,.3);
+    display: grid;
+    place-items: center;
+    transition: transform .15s ease;
+  }
+  .hub:hover { transform: translate(-50%, -50%) scale(1.04); }
+  .hub:active { transform: translate(-50%, -50%) scale(.97); }
+  .hub:disabled { cursor: default; transform: translate(-50%, -50%); }
+  .hub span {
+    width: 58%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 5px solid #1c1b29;
+    background: radial-gradient(circle at 40% 35%, #fff3c4 0 10%, #f3c440 12%, #e5ac22 80%);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: clamp(10px, 1.6vw, 14px);
+    color: #1c1b29;
+    letter-spacing: 0.04em;
+  }
+  .pointer {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 15%;
+    transform: translateX(-50%);
+    transform-origin: 50% 25%;
+    z-index: 3;
+  }
+  .pointer.tick { animation: tick .12s ease-out; }
+  @keyframes tick {
+    0% { transform: translateX(-50%) rotate(0); }
+    40% { transform: translateX(-50%) rotate(-14deg); }
+    100% { transform: translateX(-50%) rotate(0); }
+  }
+
+  .spin-btn {
+    font: inherit;
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #1c1b29;
+    background: linear-gradient(#f6cd56, #e3a922);
+    border: none;
+    padding: 14px 44px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 var(--gold-dark), 0 10px 20px rgba(184, 135, 27, .3);
+    transition: transform .1s, box-shadow .1s;
+  }
+  .spin-btn:hover { transform: translateY(-1px); }
+  .spin-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--gold-dark); }
+  .spin-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+  /* ---------- Arrêt d'urgence ---------- */
+  /* « Tourner » reste centré, le STOP est accroché juste à sa droite */
+  .spin-row { position: relative; }
+  .spin-row .stop-btn { position: absolute; left: calc(100% + 16px); top: 50%; margin-top: -27px; }
+  [dir="rtl"] .spin-row .stop-btn { left: auto; right: calc(100% + 16px); }
+  [dir="rtl"] .settings { left: auto; right: 16px; text-align: right; }
+  [dir="rtl"] .settings-pop { left: auto; right: 0; }
+  [dir="rtl"] .toggle input:checked + .switch::after { transform: translateX(16px); }
+  .stop-btn {
+    position: relative;
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    border: none; padding: 0;
+    cursor: pointer;
+    /* socle noir et jaune façon machine industrielle */
+    background: repeating-conic-gradient(#1c1b29 0 15deg, #f3c440 15deg 30deg);
+    box-shadow: 0 4px 10px rgba(28,27,41,.25);
+    display: grid; place-items: center;
+    transition: transform .1s, filter .2s, opacity .2s;
+  }
+  .stop-btn::before {
+    content: "";
+    position: absolute; inset: 5px;
+    border-radius: 50%;
+    background: #1c1b29;
+  }
+  .stop-btn span {
+    position: relative;
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 30%, #ff9aa2 0 8%, #ff4d5a 22%, #d61f2f 70%, #a3121f);
+    box-shadow: 0 5px 0 #7d0d17, inset 0 -3px 6px rgba(0,0,0,.25);
+    transform: translateY(-4px);
+    display: grid; place-items: center;
+    color: #fff; font-weight: 800; font-size: 10px; letter-spacing: .06em;
+    text-shadow: 0 1px 0 rgba(0,0,0,.35);
+    transition: transform .08s, box-shadow .08s;
+  }
+  .stop-btn:not(:disabled):hover span { filter: brightness(1.08); }
+  .stop-btn:not(:disabled):active span { transform: translateY(0); box-shadow: 0 1px 0 #7d0d17, inset 0 -2px 4px rgba(0,0,0,.3); }
+  .stop-btn:not(:disabled) { animation: alarm 1s ease-in-out infinite; }
+  @keyframes alarm {
+    0%, 100% { box-shadow: 0 4px 10px rgba(28,27,41,.25), 0 0 0 0 rgba(226,58,72,.0); }
+    50% { box-shadow: 0 4px 10px rgba(28,27,41,.25), 0 0 0 8px rgba(226,58,72,.25); }
+  }
+  .stop-btn:disabled { cursor: not-allowed; filter: grayscale(.85); opacity: .45; }
+
+  /* ---------- Panneau ---------- */
+  /* pendant un tirage, la liste est verrouillée */
+  .panel.locked .add-row, .panel.locked .list, .panel.locked .tools, .panel.locked .drawn { opacity: .5; pointer-events: none; transition: opacity .2s; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .panel h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .count {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--bg);
+    padding: 2px 10px;
+    border-radius: 999px;
+  }
+  .add-row { display: flex; gap: 8px; }
+  input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    outline: none;
+    transition: border-color .15s, background .15s;
+  }
+  input[type="text"]:focus { border-color: var(--gold); background: #fff; }
+  .btn {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    padding: 9px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.primary:hover { background: #33314a; }
+  .btn.ghost { border-color: transparent; color: var(--muted); padding: 6px 8px; }
+  .btn.ghost:hover { color: var(--ink); background: var(--bg); }
+
+  .list {
+    list-style: none;
+    /* marge intérieure pour que l'anneau doré du carré de couleur ne soit pas coupé par le défilement */
+    margin: -6px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .swatch {
+    width: 16px; height: 16px;
+    border-radius: 5px;
+    flex: none;
+    border: none; padding: 0;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.12);
+    transition: transform .12s, box-shadow .12s;
+  }
+  .swatch:hover:not(:disabled), .swatch[aria-expanded="true"] { transform: scale(1.18); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), 0 0 0 2px var(--panel), 0 0 0 4px var(--gold); }
+  .swatch:disabled { cursor: not-allowed; }
+  /* palette de couleurs d'une case */
+  .color-pop {
+    position: fixed; z-index: 20;
+    width: 232px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 14px 34px rgba(28,27,41,.18);
+    padding: 12px;
+    display: none;
+  }
+  [data-theme="dark"] .color-pop { box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+  .color-pop.open { display: block; animation: pop .14s ease-out; }
+  .color-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .color-grid button {
+    aspect-ratio: 1; border: none; padding: 0; border-radius: 6px; cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.12);
+    transition: transform .1s;
+  }
+  .color-grid button:hover { transform: scale(1.15); }
+  .color-grid button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+  .color-extra { display: flex; gap: 6px; margin-top: 10px; }
+  .color-extra button, .color-extra label {
+    flex: 1; font: inherit; font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px;
+    background: none; color: var(--ink); cursor: pointer;
+  }
+  .color-extra button:hover, .color-extra label:hover { background: var(--bg); }
+  .color-extra button[aria-pressed="true"] { border-color: var(--gold); }
+  .color-extra .auto-dot { width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#e23a48, #f59e0b, #facc15, #4ade80, #06b6d4, #6366f1, #d946ef, #e23a48); }
+  .color-extra input[type="color"] { width: 18px; height: 18px; padding: 0; border: none; background: none; cursor: pointer; }
+  .list input[type="text"] {
+    padding: 7px 10px;
+    background: transparent;
+    border-color: transparent;
+  }
+  .list input[type="text"]:hover { background: var(--bg); }
+  .list input[type="text"]:focus { background: #fff; border-color: var(--gold); }
+  .del {
+    flex: none;
+    width: 28px; height: 28px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+  }
+  .del:hover { background: #fde8ea; color: var(--red); }
+  .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 12px 0; }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    background: var(--bg);
+    border-radius: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch {
+    flex: none;
+    width: 40px; height: 24px;
+    border-radius: 999px;
+    background: #d6d2c8;
+    position: relative;
+    transition: background .2s;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    transition: transform .2s;
+  }
+  .toggle input:checked + .switch { background: var(--gold); }
+  .toggle input:checked + .switch::after { transform: translateX(16px); }
+  .toggle input:focus-visible + .switch { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .toggle strong { display: block; font-size: 14px; font-weight: 600; }
+  .toggle small { display: block; font-size: 12px; color: var(--muted); }
+
+  .speed { display: flex; flex-direction: column; gap: 8px; }
+  .speed-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 600; }
+  .speed-head output { font-size: 13px; font-weight: 600; color: var(--gold-dark); }
+  .speed input[type="range"] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+  .speed-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: -4px -8px; }
+  .tools .btn { display: flex; align-items: center; gap: 8px; padding: 7px 10px; text-align: start; }
+  .tools .btn span { overflow: hidden; text-overflow: ellipsis; }
+  .tools .btn svg { width: 15px; height: 15px; flex: none; opacity: .75; }
+  .tools .btn.danger:hover { color: var(--red); }
+
+  .drawn { border-top: 1px solid var(--line); padding-top: 16px; display: none; flex-direction: column; gap: 10px; }
+  .drawn.show { display: flex; }
+  .drawn-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .drawn-list button {
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .drawn-list button span { text-decoration: line-through; }
+  .drawn-list button svg { width: 12px; height: 12px; display: none; }
+  .drawn-list button:hover, .drawn-list button:focus-visible {
+    background: #fdf7e6;
+    border-color: var(--gold);
+    color: var(--ink);
+    outline: none;
+  }
+  .drawn-list button:hover span, .drawn-list button:focus-visible span { text-decoration: none; }
+  .drawn-list button:hover svg, .drawn-list button:focus-visible svg { display: block; }
+
+  /* ---------- Couleur du site : miniatures ---------- */
+  .site-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .site-modes button {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 6px 6px 5px; border: 1px solid var(--line); border-radius: 12px;
+    background: none; cursor: pointer; font: inherit; color: var(--ink);
+    transition: background .15s, border-color .15s, transform .1s;
+  }
+  .site-modes button:hover { background: var(--bg); }
+  .site-modes button:active { transform: scale(.97); }
+  .site-modes button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+  .site-modes small { font-size: 10px; line-height: 1.2; color: var(--muted); text-align: center; }
+  .site-modes button[aria-pressed="true"] small { color: var(--ink); font-weight: 600; }
+  .mini {
+    position: relative; width: 100%; aspect-ratio: 1.4; border-radius: 7px; overflow: hidden;
+    background: var(--m-bg); box-shadow: inset 0 0 0 1px rgba(128,128,128,.25);
+    display: flex; align-items: center; gap: 5%; padding: 9% 8% 8%;
+  }
+  .mini::before {   /* barre de titre */
+    content: ""; position: absolute; left: 50%; top: 5%; width: 26%; height: 5%;
+    transform: translateX(-50%); border-radius: 2px; background: var(--m-ink); opacity: .75;
+  }
+  .mini-wheel {
+    width: 50%; aspect-ratio: 1; border-radius: 50%; flex: none;
+    background: conic-gradient(#e23a48 0 60deg, #f59e0b 0 120deg, #facc15 0 180deg, #4ade80 0 240deg, #3b82f6 0 300deg, #a855f7 0);
+    box-shadow: inset 0 0 0 3px var(--m-rim), 0 0 0 1.5px #e9b93a;
+  }
+  .mini-panel {
+    flex: 1; align-self: stretch; margin-top: 6%;
+    background: var(--m-panel); border: 1px solid var(--m-line); border-radius: 4px;
+    display: flex; flex-direction: column; gap: 9%; padding: 10% 9%;
+  }
+  .mini-panel i { display: block; height: 3px; border-radius: 2px; background: var(--m-line); }
+  .mini-panel i:first-child { width: 55%; background: var(--m-ink); opacity: .7; }
+  .mini-panel i:last-child { width: 70%; height: 5px; background: #e9b93a; margin-top: auto; }
+
+  /* ---------- Thèmes de roue (paramètres) ---------- */
+  .wthemes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+  .wthemes button {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 9px 2px 6px; border: 1px solid var(--line); border-radius: 12px;
+    background: none; cursor: pointer; font: inherit; color: var(--ink);
+    transition: background .15s, border-color .15s;
+  }
+  .wthemes button:hover { background: var(--bg); }
+  .wthemes button[aria-pressed="true"] { border-color: var(--gold); background: #fdf7e6; }
+  [data-theme="dark"] .wthemes button[aria-pressed="true"] { background: rgba(233,185,58,.12); }
+  .wt-prev { width: 32px; height: 32px; border-radius: 50%; }
+  .wthemes small { font-size: 10px; line-height: 1.2; color: var(--muted); text-align: center; }
+
+  /* ---------- Emoji ---------- */
+  .emoji-btn {
+    flex: none; width: 42px; font-size: 18px; line-height: 1;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+    cursor: pointer; transition: background .15s, transform .1s;
+    filter: grayscale(.35); 
+  }
+  .emoji-btn:hover, .emoji-btn[aria-expanded="true"] { filter: none; border-color: var(--gold); }
+  .emoji-btn:active { transform: scale(.94); }
+  .emoji-btn:disabled { opacity: .5; cursor: default; }
+  .emoji-pop {
+    position: fixed; z-index: 20; width: 288px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 14px 34px rgba(28,27,41,.18);
+    padding: 10px; display: none;
+  }
+  [data-theme="dark"] .emoji-pop { box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+  .emoji-pop.open { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; animation: pop .14s ease-out; }
+  .emoji-pop button {
+    aspect-ratio: 1; font-size: 20px; line-height: 1; padding: 0;
+    border: none; border-radius: 8px; background: none; cursor: pointer;
+    transition: background .1s, transform .1s;
+  }
+  .emoji-pop button:hover, .emoji-pop button:focus-visible { background: var(--bg); transform: scale(1.18); outline: none; }
+
+  /* ---------- Volume ---------- */
+  .vol-toggle .cross { display: none; }
+  .vol-toggle.muted .cross { display: inline; }
+  .vol-toggle.muted .wave { display: none; }
+  .gear.vol-toggle.muted { color: var(--red); }
+  .vol-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; }
+  .vol-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--gold); cursor: pointer; }
+  .vol-ico { width: 30px; height: 30px; flex: none; border: none; background: none; color: var(--ink); border-radius: 8px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .vol-ico svg { width: 18px; height: 18px; }
+  .vol-ico:hover { background: var(--bg); }
+  .vol-ico.muted { color: var(--red); }
+  .vol-row output { font-size: 12px; color: var(--muted); width: 40px; text-align: end; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Statistiques ---------- */
+  .stats-list { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; font-size: 12px; padding-inline-end: 2px; }
+  .stat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
+  .stat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .stat-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stat-bar { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+  .stat-bar i { display: block; height: 100%; border-radius: inherit; transition: width .3s; }
+
+  /* ---------- Historique ---------- */
+  .share-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .share-btn svg { width: 15px; height: 15px; flex: none; }
+  .share-btn:disabled { opacity: .45; cursor: default; }
+  .disclosure {
+    width: 100%; display: flex; align-items: center; gap: 8px;
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
+    background: none; border: none; padding: 6px 4px; margin: -6px 0; border-radius: 10px; cursor: pointer;
+  }
+  .disclosure:hover { background: var(--bg); }
+  .disclosure .chev { width: 15px; height: 15px; margin-inline-start: auto; color: var(--muted); transition: transform .2s; }
+  .disclosure[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  [dir="rtl"] .disclosure .chev { transform: scaleX(-1); }
+  [dir="rtl"] .disclosure[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .h-badge { font-size: 11px; font-weight: 500; color: var(--muted); background: var(--bg); padding: 1px 8px; border-radius: 999px; }
+  .history { margin-top: 12px; }
+  .history[hidden] { display: none; }
+  .history-empty { text-align: center; margin: 4px 0 2px !important; }
+  .history-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
+  .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; font-size: 13px; }
+  .history-list li { display: grid; grid-template-columns: 28px 10px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 9px; }
+  .history-list li:first-child { background: var(--bg); font-weight: 600; }
+  .h-num { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .h-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .h-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .h-time { color: var(--muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Coller une liste ---------- */
+  .paste-card { width: min(100%, 460px); padding: 28px; }
+  .paste-card h3 { font-size: 22px; margin: 0 0 4px; }
+  .paste-card .paste-hint { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+  .paste-card textarea {
+    width: 100%; min-height: 190px; resize: vertical;
+    font: inherit; font-size: 14px; line-height: 1.5;
+    padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg); color: var(--ink); outline: none;
+    transition: border-color .15s, background .15s;
+  }
+  .paste-card textarea:focus { border-color: var(--gold); background: #fff; }
+  .paste-count { font-size: 12px; color: var(--muted); margin: 8px 0 18px; }
+  .btn.copied { color: #1f9d55; }
+
+  /* ---------- Résultat ---------- */
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(28, 27, 41, .55);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s;
+    z-index: 10;
+  }
+  .modal.open { opacity: 1; pointer-events: auto; }
+  .card {
+    background: #fff;
+    border-radius: 24px;
+    padding: 36px 32px 28px;
+    width: min(100%, 420px);
+    text-align: center;
+    transform: scale(.9);
+    transition: transform .3s cubic-bezier(.2, 1.4, .4, 1);
+    border-top: 10px solid var(--winner, var(--gold));
+  }
+  .modal.open .card { transform: scale(1); }
+  .card small { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .1em; }
+  .card h3 {
+    margin: 8px 0 22px;
+    font-size: clamp(26px, 6vw, 38px);
+    font-weight: 800;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+  .card .note { font-size: 12px; color: var(--muted); margin: -10px 0 18px; }
+  .card .actions { display: flex; gap: 8px; justify-content: center; }
+
+  .confirm-card { border-top-color: var(--red); padding-top: 28px; }
+  .confirm-card h3 { font-size: 22px; margin: 0 0 8px; }
+  .confirm-text { margin: 0 0 22px; font-size: 14px; color: var(--muted); }
+  .confirm-card .btn.primary { background: var(--red); border-color: var(--red); }
+  .confirm-card .btn.primary:hover { background: #c92e3b; }
+  /* ---------- Mode sombre ---------- */
+  body { transition: background .3s, color .3s; }
+  [data-theme="dark"] {
+    --bg: #141417;
+    --panel: #1d1d22;
+    --ink: #ececf1;
+    --muted: #9896a3;
+    --line: #2d2c33;
+    --raise: #24242a;        /* boutons / champs posés sur le panneau */
+    --raise-hover: #2c2c33;
+    --switch-off: #3a3941;
+    --gear: #6e6c79;
+    --empty-wheel: #26252b;
+    color-scheme: dark;
+  }
+  /* nuance « gris foncé » : même mode sombre, en plus clair */
+  [data-theme="dark"][data-shade="grey"] {
+    --bg: #2b2b31;
+    --panel: #35353c;
+    --muted: #b0aebb;
+    --line: #47464f;
+    --raise: #404048;
+    --raise-hover: #4a4952;
+    --switch-off: #5a5962;
+    --gear: #918f9c;
+    --empty-wheel: #404048;
+  }
+  [data-theme="dark"] .gear { color: var(--gear); }
+  [data-theme="dark"] .gear:hover,
+  [data-theme="dark"] .gear[aria-expanded="true"] { color: var(--ink); background: rgba(255,255,255,.06); }
+  [data-theme="dark"] .settings-pop { background: var(--panel); box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+  [data-theme="dark"] .card { background: var(--panel); }
+  [data-theme="dark"] .modal { background: rgba(0,0,0,.6); }
+  [data-theme="dark"] .wheel-wrap { filter: drop-shadow(0 18px 34px rgba(0,0,0,.55)); }
+  [data-theme="dark"] .btn,
+  [data-theme="dark"] .prank-pool button { background: var(--raise); }
+  [data-theme="dark"] .btn:hover { background: var(--raise-hover); }
+  [data-theme="dark"] .btn.ghost { background: none; }
+  [data-theme="dark"] .btn.ghost:hover { background: rgba(255,255,255,.06); }
+  [data-theme="dark"] .btn.primary { background: var(--gold); border-color: var(--gold); color: #1c1b29; }
+  [data-theme="dark"] .btn.primary:hover { background: #f3c440; }
+  [data-theme="dark"] .confirm-card .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  [data-theme="dark"] input[type="text"]:focus,
+  [data-theme="dark"] .list input[type="text"]:focus { background: var(--raise); }
+  [data-theme="dark"] .sound-opt:has(input:checked),
+  [data-theme="dark"] .prank-pool button:hover,
+  [data-theme="dark"] .drawn-list button:hover,
+  [data-theme="dark"] .drawn-list button:focus-visible { background: rgba(233,185,58,.12); }
+  [data-theme="dark"] .del:hover { background: rgba(226,58,72,.16); }
+  [data-theme="dark"] .switch { background: var(--switch-off); }
+  [data-theme="dark"] .prank-queue li::before { color: #1c1b29; }
+  [data-theme="dark"] .stop-btn:disabled { opacity: .35; }
+  [data-theme="dark"] .paste-card textarea:focus { background: var(--raise); }
+  [data-theme="dark"] .btn.copied { color: #4ade80; }
+
+  #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 11; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <div class="settings" role="toolbar">
+    <button class="gear" id="gear" type="button" data-i18n-aria="settings" aria-label="Paramètres" aria-expanded="false" aria-controls="settingsPop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+    <button class="gear fun-btn" id="funBtn" type="button" data-i18n-aria="funAria" aria-label="Options fun" title="Options fun" aria-expanded="false" aria-controls="funPop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg>
+    </button>
+    <button class="gear modes-btn" id="modesBtn" type="button" data-i18n-aria="modesAria" aria-label="Modes de jeu" title="Modes de jeu" aria-expanded="false" aria-controls="modesPop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
+    </button>
+    <span class="tb-sep" aria-hidden="true"></span>
+    <button class="gear vol-toggle" id="muteBtn" type="button" aria-label="Couper le son" title="Couper le son">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="cross" d="m16 9.5 5 5M21 9.5l-5 5"/></svg>
+    </button>
+    <button class="gear green-btn" id="greenBtn" type="button" aria-pressed="false" aria-label="Fond vert (pour OBS)" title="Fond vert (pour OBS)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect class="screen" x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="10.5" r="2.6"/><path d="M7.5 20c.6-2.8 2.4-4.4 4.5-4.4s3.9 1.6 4.5 4.4"/></svg>
+    </button>
+    <button class="gear focus-btn" id="focusBtn" type="button" aria-pressed="false" aria-label="Mode présentation (cacher les menus)" title="Mode présentation (cacher les menus)">
+      <svg class="enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
+      <svg class="exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v4a1 1 0 0 1-1 1H4M20 9h-4a1 1 0 0 1-1-1V4M15 20v-4a1 1 0 0 1 1-1h4M4 15h4a1 1 0 0 1 1 1v4"/></svg>
+    </button>
+    <div class="settings-pop" id="modesPop" role="dialog" data-i18n-aria="modesAria" aria-label="Modes de jeu">
+      <h3 class="pop-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg><span data-i18n="modes">Modes</span></h3>
+      <label class="toggle">
+        <input type="checkbox" id="mystery">
+        <span class="switch"></span>
+        <span>
+          <strong data-i18n="mystery">Roue mystère</strong>
+          <small data-i18n="mysteryDesc">Les noms sont cachés sur la roue et révélés seulement au tirage.</small>
+        </span>
+      </label>
+
+      <p class="pop-section" data-i18n="elimTitle">Mode élimination</p>
+      <p data-i18n="elimDesc">La roue tourne toute seule et élimine une case à chaque tour. La dernière qui reste gagne.</p>
+      <button class="btn primary share-btn" id="elimStart" type="button"><span aria-hidden="true">⚔️</span><span data-i18n="elimStart">Lancer l’élimination</span></button>
+      <p class="elim-need" id="elimNeed" data-i18n="elimNeed">Il faut au moins 2 cases.</p>
+      <p class="elim-hint" data-i18n="elimStopHint">STOP ou « Arrêter » met fin à l’élimination.</p>
+    </div>
+
+    <div class="settings-pop" id="funPop" role="dialog" data-i18n-aria="funAria" aria-label="Options fun">
+      <h3 class="pop-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg><span data-i18n="funTitle">Fun</span></h3>
+
+      <p class="pop-section" data-i18n="secLook">Apparence</p>
+      <h4 data-i18n="siteColor">Couleur du site</h4>
+      <div class="site-modes" id="siteModes">
+        <button type="button" data-mode="light" aria-pressed="true">
+          <span class="mini" style="--m-bg:#f6f4ef;--m-panel:#ffffff;--m-line:#e7e4dc;--m-ink:#1c1b29;--m-rim:#1c1b29" aria-hidden="true">
+            <span class="mini-wheel"></span><span class="mini-panel"><i></i><i></i><i></i><i></i></span>
+          </span>
+          <small data-i18n="modeLight">Clair</small>
+        </button>
+        <button type="button" data-mode="grey" aria-pressed="false">
+          <span class="mini" style="--m-bg:#2b2b31;--m-panel:#35353c;--m-line:#47464f;--m-ink:#ececf1;--m-rim:#fbfaf7" aria-hidden="true">
+            <span class="mini-wheel"></span><span class="mini-panel"><i></i><i></i><i></i><i></i></span>
+          </span>
+          <small data-i18n="modeGrey">Gris foncé</small>
+        </button>
+        <button type="button" data-mode="dark" aria-pressed="false">
+          <span class="mini" style="--m-bg:#141417;--m-panel:#1d1d22;--m-line:#2d2c33;--m-ink:#ececf1;--m-rim:#fbfaf7" aria-hidden="true">
+            <span class="mini-wheel"></span><span class="mini-panel"><i></i><i></i><i></i><i></i></span>
+          </span>
+          <small data-i18n="modeDark">Sombre</small>
+        </button>
+      </div>
+
+      <h4 data-i18n="cursor" style="margin-top:14px">Curseur</h4>
+      <div class="cursors" id="cursors">
+        <button type="button" data-cursor="default" aria-pressed="true"><span class="cur-prev" id="curPrevDefault"></span><small data-i18n="curDefault">Normal</small></button>
+        <button type="button" data-cursor="gold" aria-pressed="false"><span class="cur-prev"></span><small data-i18n="curGold">Flèche dorée</small></button>
+        <button type="button" data-cursor="wand" aria-pressed="false"><span class="cur-prev"></span><small data-i18n="curWand">Baguette magique</small></button>
+        <button type="button" data-cursor="paw" aria-pressed="false"><span class="cur-prev"></span><small data-i18n="curPaw">Patte de chat</small></button>
+      </div>
+
+      <h4 data-i18n="wheelTheme" style="margin-top:14px">Thème de la roue</h4>
+      <div class="wthemes" id="wthemes"></div>
+
+      <p class="pop-section" data-i18n="secSounds">Sons</p>
+      <h4 data-i18n="sound">Son de la roue</h4>
+      <p data-i18n="soundHint">Cliquez sur un son pour l’écouter.</p>
+      <label class="sound-opt"><input type="radio" name="sound" value="classic"><span><strong data-i18n="classic">Classique</strong><small data-i18n="classicDesc">Petits « tac » secs</small></span></label>
+      <label class="sound-opt"><input type="radio" name="sound" value="deep"><span><strong data-i18n="deep">Grave</strong><small data-i18n="deepDesc">Claquements boisés et profonds</small></span></label>
+      <label class="sound-opt"><input type="radio" name="sound" value="fun"><span><strong data-i18n="fun">Fun</strong><small data-i18n="funDesc">Bips rigolos et fanfare</small></span></label>
+      <label class="toggle" style="margin-top:8px">
+        <input type="checkbox" id="drums">
+        <span class="switch"></span>
+        <span>
+          <strong data-i18n="drums">Tambour et applaudissements</strong>
+          <small data-i18n="drumsDesc">Un roulement pendant que la roue tourne, puis des applaudissements.</small>
+        </span>
+      </label>
+      <label class="toggle" style="margin-top:8px">
+        <input type="checkbox" id="voice">
+        <span class="switch"></span>
+        <span>
+          <strong data-i18n="voice">Annonce vocale</strong>
+          <small data-i18n="voiceDesc">Le résultat est lu à voix haute.</small>
+        </span>
+      </label>
+
+
+      <p class="pop-section" data-i18n="secEffects">Effets</p>
+      <label class="toggle">
+        <input type="checkbox" id="suspense">
+        <span class="switch"></span>
+        <span>
+          <strong data-i18n="suspense">Effet suspense</strong>
+          <small data-i18n="suspenseDesc">Parfois, la roue fait mine de s’arrêter… puis avance d’une case.</small>
+        </span>
+      </label>
+      <label class="toggle" style="margin-top:8px">
+        <input type="checkbox" id="countdownOpt">
+        <span class="switch"></span>
+        <span>
+          <strong data-i18n="countdown">Compte à rebours</strong>
+          <small data-i18n="countdownDesc">3, 2, 1… avant que la roue parte.</small>
+        </span>
+      </label>
+
+      <p class="pop-section" data-i18n="prank">Mode Prank</p>
+      <label class="toggle">
+        <input type="checkbox" id="prank">
+        <span class="switch"></span>
+        <span>
+          <strong data-i18n="prank">Mode Prank</strong>
+          <small data-i18n="prankDesc">Vous décidez de l’ordre de sortie des cases.</small>
+        </span>
+      </label>
+      <div class="prank-box" id="prankBox">
+        <p class="label" data-i18n="prankPick">Cliquez sur les cases dans l’ordre voulu</p>
+        <div class="prank-pool" id="prankPool"></div>
+        <p class="label" data-i18n="prankOrder">Ordre de sortie</p>
+        <ol class="prank-queue" id="prankQueue"></ol>
+        <p class="prank-empty" id="prankEmpty" data-i18n="prankNone">Aucun ordre défini : la roue est aléatoire.</p>
+        <div class="prank-foot">
+          <small data-i18n="prankFoot">Une fois la liste vide, la roue redevient aléatoire.</small>
+          <button class="btn ghost" id="prankClear" type="button" data-i18n="prankClear">Vider</button>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="settings-pop" id="settingsPop" role="dialog" data-i18n-aria="settings" aria-label="Paramètres">
+      <h3 class="pop-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span data-i18n="settings">Paramètres</span></h3>
+
+      <h4 data-i18n="language">Langue</h4>
+      <div class="langs" id="langs">
+        <button type="button" data-lang="fr" aria-label="Français" title="Français"><svg viewBox="0 0 30 20"><rect width="10" height="20" fill="#0055A4"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#EF4135"/></svg></button>
+        <button type="button" data-lang="en" aria-label="English" title="English"><svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
+        <button type="button" data-lang="es" aria-label="Español" title="Español"><svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#AA151B"/><rect y="5" width="30" height="10" fill="#F1BF00"/></svg></button>
+        <button type="button" data-lang="it" aria-label="Italiano" title="Italiano"><svg viewBox="0 0 30 20"><rect width="10" height="20" fill="#009246"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#CE2B37"/></svg></button>
+        <button type="button" data-lang="zh" aria-label="中文" title="中文"><svg viewBox="0 0 30 20"><defs><polygon id="cnst" fill="#FFDE00" points="0,-1 0.2245,-0.309 0.9511,-0.309 0.3633,0.118 0.5878,0.809 0,0.382 -0.5878,0.809 -0.3633,0.118 -0.9511,-0.309 -0.2245,-0.309"/></defs><rect width="30" height="20" fill="#DE2910"/><use href="#cnst" transform="translate(5 5) scale(3)"/><use href="#cnst" transform="translate(10 2) scale(1)"/><use href="#cnst" transform="translate(12 4) scale(1)"/><use href="#cnst" transform="translate(12 7) scale(1)"/><use href="#cnst" transform="translate(10 9) scale(1)"/></svg></button>
+        <button type="button" data-lang="ja" aria-label="日本語" title="日本語"><svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#BC002D"/></svg></button>
+        <button type="button" data-lang="ar" aria-label="العربية" title="العربية"><svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#007A3D"/><text x="15" y="14.5" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="Geeza Pro, Arial, sans-serif">ع</text></svg></button>
+      </div>
+
+
+      <hr>
+      <h4 data-i18n="volume">Volume</h4>
+      <div class="vol-row">
+        <button class="vol-ico vol-toggle" id="volIcon" type="button" aria-label="Couper le son" title="Couper le son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="cross" d="m16 9.5 5 5M21 9.5l-5 5"/></svg></button>
+        <input type="range" id="volume" min="0" max="100" step="1" value="100" data-i18n-aria="volume" aria-label="Volume">
+        <output id="volOut">100 %</output>
+      </div>
+
+      <hr>
+      <h4 data-i18n="shareTitle">Partager la roue</h4>
+      <p data-i18n="shareHint">Un lien qui recrée cette roue : cases, couleurs et réglages.</p>
+      <button class="btn share-btn" id="shareBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>
+        <span id="shareLabel" data-i18n="share">Copier le lien</span>
+      </button>
+
+
+      <hr>
+      <h4 data-i18n="secDraws">Tirages</h4>
+      <button class="disclosure" id="historyToggle" type="button" aria-expanded="false" aria-controls="history">
+        <span data-i18n="history">Historique</span>
+        <span class="h-badge" id="historyCount">0</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+      <div class="history" id="history" hidden>
+        <ol class="history-list" id="historyList"></ol>
+        <p class="history-empty" id="historyEmpty" data-i18n="historyEmpty">Aucun tirage pour l’instant.</p>
+        <div class="history-foot"><button class="btn ghost" id="historyClear" type="button" data-i18n="historyClear">Effacer</button></div>
+      </div>
+      <button class="disclosure" id="statsToggle" type="button" aria-expanded="false" aria-controls="stats" style="margin-top:4px">
+        <span data-i18n="stats">Statistiques</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+      <div class="history" id="stats" hidden>
+        <div class="stats-list" id="statsList"></div>
+        <p class="history-empty" id="statsEmpty" data-i18n="historyEmpty">Aucun tirage pour l’instant.</p>
+      </div>
+
+      <hr>
+      <h4 data-i18n="shortcuts">Raccourcis clavier</h4>
+      <ul class="kbd-list">
+        <li><kbd data-i18n="kSpace">Espace</kbd><span data-i18n="kSpin">Tourner la roue</span></li>
+        <li><kbd>S</kbd><span data-i18n="kStop">Arrêter la roue</span></li>
+        <li><kbd>F</kbd><span data-i18n="kFocus">Mode présentation</span></li>
+        <li><kbd>M</kbd><span data-i18n="kMute">Couper / remettre le son</span></li>
+        <li><kbd data-i18n="kEsc">Échap</kbd><span data-i18n="kClose">Fermer une fenêtre</span></li>
+      </ul>
+    </div>
+  </div>
+  <h1 data-i18n="h1">La Roue</h1>
+</header>
+
+<main>
+  <section class="stage">
+    <input class="wheel-title" id="wheelTitle" type="text" maxlength="60" data-i18n-ph="titlePh" placeholder="Ajouter un titre…" autocomplete="off" spellcheck="false">
+    <div class="wheel-wrap" id="wrap">
+      <div class="countdown" id="countdown" aria-live="assertive"></div>
+      <canvas id="frame"></canvas>
+      <div class="wheel-clip"><canvas id="wheel"></canvas></div>
+      <svg class="pointer" id="pointer" viewBox="0 0 100 110" aria-hidden="true">
+        <defs>
+          <linearGradient id="pg" x1="0" x2="1">
+            <stop offset="0" stop-color="#ff6b76"/>
+            <stop offset=".5" stop-color="#ff6b76"/>
+            <stop offset=".5" stop-color="#e03344"/>
+            <stop offset="1" stop-color="#e03344"/>
+          </linearGradient>
+          <radialGradient id="kg" cx=".45" cy=".35" r=".7">
+            <stop offset="0" stop-color="#fff2b8"/>
+            <stop offset=".25" stop-color="#f6cd4c"/>
+            <stop offset="1" stop-color="#d9a01d"/>
+          </radialGradient>
+        </defs>
+        <path d="M8 30 L92 30 L50 106 Z" fill="url(#pg)" stroke="#1c1b29" stroke-width="6" stroke-linejoin="round"/>
+        <circle cx="50" cy="26" r="20" fill="url(#kg)" stroke="#1c1b29" stroke-width="6"/>
+        <ellipse cx="44" cy="19" rx="6" ry="4" fill="#fff" opacity=".8"/>
+      </svg>
+      <button class="hub" id="hub" data-i18n-aria="spinAria" aria-label="Tourner la roue"><span>GO</span></button>
+    </div>
+    <div class="spin-row">
+      <button class="spin-btn" id="spin" data-i18n="spin" data-i18n-title="spinHint" title="Raccourci : barre d’espace. Vous pouvez aussi lancer la roue à la main.">Tourner</button>
+      <button class="stop-btn" id="stop" type="button" data-i18n-aria="stopAria" aria-label="Arrêter la roue" title="Arrêter la roue" disabled><span>STOP</span></button>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h2><span data-i18n="cases">Cases</span> <span class="count" id="count">0</span></h2>
+
+    <form class="add-row" id="addForm">
+      <input type="text" id="newItem" data-i18n-ph="addPh" placeholder="Ajouter une case…" maxlength="40" autocomplete="off">
+      <button class="emoji-btn" id="emojiBtn" type="button" data-i18n-aria="emoji" aria-label="Ajouter un emoji" title="Ajouter un emoji" aria-haspopup="dialog" aria-expanded="false">😀</button>
+      <button class="btn primary" type="submit" data-i18n="add">Ajouter</button>
+    </form>
+
+    <ul class="list" id="list"></ul>
+
+    <div class="tools">
+      <button class="btn ghost" id="shuffle" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span data-i18n="shuffle">Mélanger</span></button>
+      <button class="btn ghost" id="pasteBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg><span data-i18n="paste">Coller une liste</span></button>
+      <button class="btn ghost" id="reset" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span data-i18n="reset">Réinitialiser</span></button>
+      <button class="btn ghost danger" id="clear" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg><span data-i18n="clear">Tout effacer</span></button>
+    </div>
+
+    <div class="speed">
+      <div class="speed-head"><label for="speed" data-i18n="duration">Durée du spin</label><output id="speedOut"></output></div>
+      <input type="range" id="speed" min="0" max="60" step="1">
+      <div class="speed-scale"><span data-i18n="instant">Instantané</span><span id="speedMax">60 s</span></div>
+    </div>
+
+    <label class="toggle">
+      <input type="checkbox" id="eliminate">
+      <span class="switch"></span>
+      <span>
+        <strong data-i18n="eliminate">Retirer les cases tirées</strong>
+        <small data-i18n="eliminateDesc">Chaque case gagnante disparaît de la roue.</small>
+      </span>
+    </label>
+
+    <div class="drawn" id="drawn">
+      <h2><span data-i18n="drawn">Déjà tirées</span> <button class="btn ghost" id="restore" type="button" data-i18n="restoreAll">Tout remettre</button></h2>
+      <div class="drawn-list" id="drawnList"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="elim-banner" id="elimBanner" role="status" hidden>
+  <span><span aria-hidden="true">⚔️ </span><span id="elimText"></span></span>
+  <button type="button" id="elimStop" data-i18n="elimStop">Arrêter</button>
+</div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="winner">
+  <div class="card" tabindex="-1">
+    <small id="resultLabel" data-i18n="result">Résultat</small>
+    <h3 id="winner"></h3>
+    <p class="note" id="note" data-i18n="removeNote">Cette case va être retirée de la roue.</p>
+    <div class="actions">
+      <button class="btn primary" id="close" data-i18n="ok">OK</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="card confirm-card" tabindex="-1">
+    <h3 id="confirmTitle"></h3>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="actions">
+      <button class="btn" id="confirmNo" type="button" data-i18n="cancel">Annuler</button>
+      <button class="btn primary" id="confirmYes" type="button"></button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="pasteModal" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
+  <div class="card paste-card" tabindex="-1">
+    <h3 id="pasteTitle" data-i18n="paste">Coller une liste</h3>
+    <p class="paste-hint" data-i18n="pasteHint">Une case par ligne, ou séparées par des virgules.</p>
+    <textarea id="pasteText" spellcheck="false"></textarea>
+    <p class="paste-count" id="pasteCount"></p>
+    <div class="actions">
+      <button class="btn" id="pasteCancel" type="button" data-i18n="cancel">Annuler</button>
+      <button class="btn" id="pasteReplace" type="button" data-i18n="pasteReplace">Remplacer</button>
+      <button class="btn primary" id="pasteAdd" type="button" data-i18n="pasteAdd">Ajouter</button>
+    </div>
+  </div>
+</div>
+<div class="emoji-pop" id="emojiPop" role="dialog" data-i18n-aria="emoji" aria-label="Ajouter un emoji"></div>
+<div class="color-pop" id="colorPop" role="dialog">
+  <div class="color-grid" id="colorGrid"></div>
+  <div class="color-extra">
+    <button type="button" id="colorAuto"><span class="auto-dot"></span><span data-i18n="colorAuto">Auto</span></button>
+    <label><input type="color" id="colorCustom" value="#e23a48"><span data-i18n="colorCustom">Autre…</span></label>
+  </div>
+</div>
+<canvas id="confetti"></canvas>
+
+<script>
+(() => {
+  // ---------- Langues ----------
+  const I18N = {
+    fr: { title: "Roue de tirage", h1: "La Roue", subtitle: "Ajoutez vos cases, puis faites tourner.", settings: "Paramètres",
+      themeDark: "Activer le mode sombre", themeLight: "Activer le mode clair", themeDarkTitle: "Mode sombre", themeLightTitle: "Mode clair",
+      cursor: "Curseur", curDefault: "Normal", curGold: "Flèche dorée", curWand: "Baguette magique", curPaw: "Patte de chat", focusEnter: "Mode présentation (cacher les menus)", focusExit: "Quitter le mode présentation", colorAria: "Changer la couleur de {x}", colorAuto: "Auto", colorCustom: "Autre…", greenOn: "Fond vert (pour OBS)", greenOff: "Retirer le fond vert", suspense: "Effet suspense", suspenseDesc: "Parfois, la roue fait mine de s’arrêter… puis avance d’une case.", spinHint: "Raccourci : barre d’espace. Vous pouvez aussi lancer la roue à la main.", paste: "Coller une liste", pasteHint: "Une case par ligne, ou séparées par des virgules.", pasteNone: "Aucune case détectée", pasteOne: "1 case détectée", pasteMany: "{x} cases détectées", pasteAdd: "Ajouter", pasteReplace: "Remplacer", share: "Copier le lien", shareDone: "Lien copié !", shareHint: "Un lien qui recrée cette roue : cases, couleurs et réglages.", shareFail: "Copiez ce lien :", history: "Historique", historyClear: "Effacer", shareTitle: "Partager la roue", historyEmpty: "Aucun tirage pour l’instant.", wheelTheme: "Thème de la roue", thGold: "Doré", thNeon: "Néon", thPastel: "Pastel", thWood: "Bois", thRetro: "Rétro", drums: "Tambour et applaudissements", drumsDesc: "Un roulement pendant que la roue tourne, puis des applaudissements.", voice: "Annonce vocale", voiceDesc: "Le résultat est lu à voix haute.", emoji: "Ajouter un emoji", titlePh: "Ajouter un titre…", countdown: "Compte à rebours", countdownDesc: "3, 2, 1… avant que la roue parte.", stats: "Statistiques", volume: "Volume", mute: "Couper le son", unmute: "Remettre le son", funTitle: "Fun", funAria: "Options fun", secLook: "Apparence", secSounds: "Sons", secEffects: "Effets", secDraws: "Tirages", siteColor: "Couleur du site", modeLight: "Clair", modeGrey: "Gris foncé", modeDark: "Sombre", modes: "Modes", modesAria: "Modes de jeu", mystery: "Roue mystère", mysteryDesc: "Les noms sont cachés sur la roue et révélés seulement au tirage.", elimTitle: "Mode élimination", elimDesc: "La roue tourne toute seule et élimine une case à chaque tour. La dernière qui reste gagne.", elimStart: "Lancer l’élimination", elimNeed: "Il faut au moins 2 cases.", elimStopHint: "STOP ou « Arrêter » met fin à l’élimination.", eliminated: "Éliminé", winner: "Vainqueur", elimBanner: "Élimination · {x} cases restantes", elimStop: "Arrêter", shortcuts: "Raccourcis clavier", kSpace: "Espace", kEsc: "Échap", kSpin: "Tourner la roue", kStop: "Arrêter la roue", kFocus: "Mode présentation", kMute: "Couper / remettre le son", kClose: "Fermer une fenêtre", language: "Langue", sound: "Son de la roue", soundHint: "Cliquez sur un son pour l’écouter.",
+      classic: "Classique", classicDesc: "Petits « tac » secs", deep: "Grave", deepDesc: "Claquements boisés et profonds", fun: "Fun", funDesc: "Bips rigolos et fanfare",
+      prank: "Mode Prank", prankDesc: "Vous décidez de l’ordre de sortie des cases.", prankPick: "Cliquez sur les cases dans l’ordre voulu",
+      prankOrder: "Ordre de sortie", prankNone: "Aucun ordre défini : la roue est aléatoire.", prankFoot: "Une fois la liste vide, la roue redevient aléatoire.", prankClear: "Vider",
+      spin: "Tourner", spinAria: "Tourner la roue", stopAria: "Arrêter la roue", cases: "Cases", addPh: "Ajouter une case…", add: "Ajouter",
+      shuffle: "Mélanger", clear: "Tout effacer", reset: "Réinitialiser", duration: "Durée du spin", instant: "Instantané", unit: "s",
+      eliminate: "Retirer les cases tirées", eliminateDesc: "Chaque case gagnante disparaît de la roue.", drawn: "Déjà tirées", restoreAll: "Tout remettre",
+      result: "Résultat", removeNote: "Cette case va être retirée de la roue.", ok: "OK", cancel: "Annuler",
+      empty: "Aucune case pour l’instant.", emptyWheel: "Ajoutez des cases →", del: "Supprimer {x}", restore: "Remettre « {x} » dans la roue",
+      prankDel: "Retirer {x} de l’ordre", clearQ: "Tout effacer ?", clearText: "Toutes les cases seront supprimées de la roue.",
+      resetQ: "Réinitialiser ?", resetText: "Vos cases seront renommées « Case 1 », « Case 2 »… et les cases déjà tirées remises dans la roue.", caseWord: "Case" },
+    en: { title: "Spinning Wheel", h1: "The Wheel", subtitle: "Add your slots, then spin.", settings: "Settings",
+      themeDark: "Switch to dark mode", themeLight: "Switch to light mode", themeDarkTitle: "Dark mode", themeLightTitle: "Light mode",
+      cursor: "Cursor", curDefault: "Normal", curGold: "Golden arrow", curWand: "Magic wand", curPaw: "Cat paw", focusEnter: "Presentation mode (hide menus)", focusExit: "Exit presentation mode", colorAria: "Change the colour of {x}", colorAuto: "Auto", colorCustom: "Other…", greenOn: "Green screen (for OBS)", greenOff: "Remove green screen", suspense: "Suspense effect", suspenseDesc: "Sometimes the wheel seems to stop… then creeps on one more slot.", spinHint: "Shortcut: space bar. You can also fling the wheel by hand.", paste: "Paste a list", pasteHint: "One slot per line, or separated by commas.", pasteNone: "No slots found", pasteOne: "1 slot found", pasteMany: "{x} slots found", pasteAdd: "Add", pasteReplace: "Replace", share: "Copy link", shareDone: "Link copied!", shareHint: "A link that recreates this wheel: slots, colours and settings.", shareFail: "Copy this link:", history: "History", historyClear: "Clear", shareTitle: "Share the wheel", historyEmpty: "No draws yet.", wheelTheme: "Wheel theme", thGold: "Golden", thNeon: "Neon", thPastel: "Pastel", thWood: "Wood", thRetro: "Retro", drums: "Drum roll and applause", drumsDesc: "A drum roll while the wheel spins, then applause.", voice: "Voice announcement", voiceDesc: "The result is read out loud.", emoji: "Add an emoji", titlePh: "Add a title…", countdown: "Countdown", countdownDesc: "3, 2, 1… before the wheel starts.", stats: "Statistics", volume: "Volume", mute: "Mute", unmute: "Unmute", funTitle: "Fun", funAria: "Fun options", secLook: "Look", secSounds: "Sounds", secEffects: "Effects", secDraws: "Draws", siteColor: "Site colour", modeLight: "Light", modeGrey: "Dark grey", modeDark: "Dark", modes: "Modes", modesAria: "Game modes", mystery: "Mystery wheel", mysteryDesc: "Names are hidden on the wheel and only revealed when drawn.", elimTitle: "Elimination mode", elimDesc: "The wheel spins on its own and knocks out one slot each round. The last one standing wins.", elimStart: "Start elimination", elimNeed: "You need at least 2 slots.", elimStopHint: "STOP or “Stop” ends the elimination.", eliminated: "Eliminated", winner: "Winner", elimBanner: "Elimination · {x} slots left", elimStop: "Stop", shortcuts: "Keyboard shortcuts", kSpace: "Space", kEsc: "Esc", kSpin: "Spin the wheel", kStop: "Stop the wheel", kFocus: "Presentation mode", kMute: "Mute / unmute", kClose: "Close a window", language: "Language", sound: "Wheel sound", soundHint: "Click a sound to hear it.",
+      classic: "Classic", classicDesc: "Short, crisp clicks", deep: "Deep", deepDesc: "Low, woody knocks", fun: "Fun", funDesc: "Silly beeps and a fanfare",
+      prank: "Prank mode", prankDesc: "You decide the order the slots come out in.", prankPick: "Click the slots in the order you want",
+      prankOrder: "Draw order", prankNone: "No order set: the wheel is random.", prankFoot: "Once the list is empty, the wheel goes back to random.", prankClear: "Clear",
+      spin: "Spin", spinAria: "Spin the wheel", stopAria: "Stop the wheel", cases: "Slots", addPh: "Add a slot…", add: "Add",
+      shuffle: "Shuffle", clear: "Clear all", reset: "Reset", duration: "Spin duration", instant: "Instant", unit: "s",
+      eliminate: "Remove drawn slots", eliminateDesc: "Each winning slot disappears from the wheel.", drawn: "Already drawn", restoreAll: "Put all back",
+      result: "Result", removeNote: "This slot will be removed from the wheel.", ok: "OK", cancel: "Cancel",
+      empty: "No slots yet.", emptyWheel: "Add some slots →", del: "Delete {x}", restore: "Put “{x}” back on the wheel",
+      prankDel: "Remove {x} from the order", clearQ: "Clear all?", clearText: "All slots will be removed from the wheel.",
+      resetQ: "Reset?", resetText: "Your slots will be renamed “Slot 1”, “Slot 2”… and drawn slots put back on the wheel.", caseWord: "Slot" },
+    es: { title: "Ruleta de sorteo", h1: "La Ruleta", subtitle: "Añade tus casillas y haz girar la ruleta.", settings: "Ajustes",
+      themeDark: "Activar el modo oscuro", themeLight: "Activar el modo claro", themeDarkTitle: "Modo oscuro", themeLightTitle: "Modo claro",
+      cursor: "Cursor", curDefault: "Normal", curGold: "Flecha dorada", curWand: "Varita mágica", curPaw: "Pata de gato", focusEnter: "Modo presentación (ocultar menús)", focusExit: "Salir del modo presentación", colorAria: "Cambiar el color de {x}", colorAuto: "Auto", colorCustom: "Otro…", greenOn: "Fondo verde (para OBS)", greenOff: "Quitar el fondo verde", suspense: "Efecto suspense", suspenseDesc: "A veces la ruleta parece detenerse… y avanza una casilla más.", spinHint: "Atajo: barra espaciadora. También puedes lanzar la ruleta con la mano.", paste: "Pegar una lista", pasteHint: "Una casilla por línea, o separadas por comas.", pasteNone: "No se detectó ninguna casilla", pasteOne: "1 casilla detectada", pasteMany: "{x} casillas detectadas", pasteAdd: "Añadir", pasteReplace: "Reemplazar", share: "Copiar el enlace", shareDone: "¡Enlace copiado!", shareHint: "Un enlace que recrea esta ruleta: casillas, colores y ajustes.", shareFail: "Copia este enlace:", history: "Historial", historyClear: "Borrar", shareTitle: "Compartir la ruleta", historyEmpty: "Todavía no hay sorteos.", wheelTheme: "Tema de la ruleta", thGold: "Dorado", thNeon: "Neón", thPastel: "Pastel", thWood: "Madera", thRetro: "Retro", drums: "Redoble y aplausos", drumsDesc: "Un redoble mientras gira la ruleta y luego aplausos.", voice: "Anuncio por voz", voiceDesc: "El resultado se lee en voz alta.", emoji: "Añadir un emoji", titlePh: "Añadir un título…", countdown: "Cuenta atrás", countdownDesc: "3, 2, 1… antes de que gire la ruleta.", stats: "Estadísticas", volume: "Volumen", mute: "Silenciar", unmute: "Activar el sonido", funTitle: "Diversión", funAria: "Opciones divertidas", secLook: "Apariencia", secSounds: "Sonidos", secEffects: "Efectos", secDraws: "Sorteos", siteColor: "Color del sitio", modeLight: "Claro", modeGrey: "Gris oscuro", modeDark: "Oscuro", modes: "Modos", modesAria: "Modos de juego", mystery: "Ruleta misteriosa", mysteryDesc: "Los nombres están ocultos en la ruleta y solo se revelan al salir.", elimTitle: "Modo eliminación", elimDesc: "La ruleta gira sola y elimina una casilla en cada ronda. La última que queda gana.", elimStart: "Iniciar la eliminación", elimNeed: "Se necesitan al menos 2 casillas.", elimStopHint: "STOP o «Parar» termina la eliminación.", eliminated: "Eliminada", winner: "Ganadora", elimBanner: "Eliminación · quedan {x} casillas", elimStop: "Parar", shortcuts: "Atajos de teclado", kSpace: "Espacio", kEsc: "Esc", kSpin: "Girar la ruleta", kStop: "Parar la ruleta", kFocus: "Modo presentación", kMute: "Silenciar / activar el sonido", kClose: "Cerrar una ventana", language: "Idioma", sound: "Sonido de la ruleta", soundHint: "Haz clic en un sonido para escucharlo.",
+      classic: "Clásico", classicDesc: "Pequeños «tac» secos", deep: "Grave", deepDesc: "Golpes de madera graves", fun: "Divertido", funDesc: "Pitidos graciosos y fanfarria",
+      prank: "Modo broma", prankDesc: "Tú decides el orden en que salen las casillas.", prankPick: "Haz clic en las casillas en el orden que quieras",
+      prankOrder: "Orden de salida", prankNone: "Sin orden definido: la ruleta es aleatoria.", prankFoot: "Cuando la lista se vacíe, la ruleta vuelve a ser aleatoria.", prankClear: "Vaciar",
+      spin: "Girar", spinAria: "Girar la ruleta", stopAria: "Parar la ruleta", cases: "Casillas", addPh: "Añadir una casilla…", add: "Añadir",
+      shuffle: "Mezclar", clear: "Borrar todo", reset: "Restablecer", duration: "Duración del giro", instant: "Instantáneo", unit: "s",
+      eliminate: "Quitar las casillas sorteadas", eliminateDesc: "Cada casilla ganadora desaparece de la ruleta.", drawn: "Ya sorteadas", restoreAll: "Devolver todas",
+      result: "Resultado", removeNote: "Esta casilla se quitará de la ruleta.", ok: "OK", cancel: "Cancelar",
+      empty: "Todavía no hay casillas.", emptyWheel: "Añade casillas →", del: "Eliminar {x}", restore: "Devolver «{x}» a la ruleta",
+      prankDel: "Quitar {x} del orden", clearQ: "¿Borrar todo?", clearText: "Se eliminarán todas las casillas de la ruleta.",
+      resetQ: "¿Restablecer?", resetText: "Tus casillas se renombrarán «Casilla 1», «Casilla 2»… y las ya sorteadas volverán a la ruleta.", caseWord: "Casilla" },
+    it: { title: "Ruota dell’estrazione", h1: "La Ruota", subtitle: "Aggiungi le tue caselle, poi gira la ruota.", settings: "Impostazioni",
+      themeDark: "Attiva la modalità scura", themeLight: "Attiva la modalità chiara", themeDarkTitle: "Modalità scura", themeLightTitle: "Modalità chiara",
+      cursor: "Cursore", curDefault: "Normale", curGold: "Freccia dorata", curWand: "Bacchetta magica", curPaw: "Zampa di gatto", focusEnter: "Modalità presentazione (nascondi i menu)", focusExit: "Esci dalla modalità presentazione", colorAria: "Cambia il colore di {x}", colorAuto: "Auto", colorCustom: "Altro…", greenOn: "Sfondo verde (per OBS)", greenOff: "Togli lo sfondo verde", suspense: "Effetto suspense", suspenseDesc: "A volte la ruota sembra fermarsi… poi avanza di una casella.", spinHint: "Scorciatoia: barra spaziatrice. Puoi anche lanciare la ruota a mano.", paste: "Incolla una lista", pasteHint: "Una casella per riga, o separate da virgole.", pasteNone: "Nessuna casella trovata", pasteOne: "1 casella trovata", pasteMany: "{x} caselle trovate", pasteAdd: "Aggiungi", pasteReplace: "Sostituisci", share: "Copia il link", shareDone: "Link copiato!", shareHint: "Un link che ricrea questa ruota: caselle, colori e impostazioni.", shareFail: "Copia questo link:", history: "Cronologia", historyClear: "Cancella", shareTitle: "Condividi la ruota", historyEmpty: "Ancora nessuna estrazione.", wheelTheme: "Tema della ruota", thGold: "Dorato", thNeon: "Neon", thPastel: "Pastello", thWood: "Legno", thRetro: "Retrò", drums: "Rullo di tamburi e applausi", drumsDesc: "Un rullo mentre la ruota gira, poi gli applausi.", voice: "Annuncio vocale", voiceDesc: "Il risultato viene letto ad alta voce.", emoji: "Aggiungi un’emoji", titlePh: "Aggiungi un titolo…", countdown: "Conto alla rovescia", countdownDesc: "3, 2, 1… prima che la ruota parta.", stats: "Statistiche", volume: "Volume", mute: "Disattiva l’audio", unmute: "Riattiva l’audio", funTitle: "Divertimento", funAria: "Opzioni divertenti", secLook: "Aspetto", secSounds: "Suoni", secEffects: "Effetti", secDraws: "Estrazioni", siteColor: "Colore del sito", modeLight: "Chiaro", modeGrey: "Grigio scuro", modeDark: "Scuro", modes: "Modalità", modesAria: "Modalità di gioco", mystery: "Ruota misteriosa", mysteryDesc: "I nomi sono nascosti sulla ruota e svelati solo all’estrazione.", elimTitle: "Modalità eliminazione", elimDesc: "La ruota gira da sola ed elimina una casella a ogni giro. L’ultima rimasta vince.", elimStart: "Avvia l’eliminazione", elimNeed: "Servono almeno 2 caselle.", elimStopHint: "STOP o «Ferma» termina l’eliminazione.", eliminated: "Eliminata", winner: "Vincitrice", elimBanner: "Eliminazione · {x} caselle rimaste", elimStop: "Ferma", shortcuts: "Scorciatoie da tastiera", kSpace: "Spazio", kEsc: "Esc", kSpin: "Gira la ruota", kStop: "Ferma la ruota", kFocus: "Modalità presentazione", kMute: "Disattiva / riattiva l’audio", kClose: "Chiudi una finestra", language: "Lingua", sound: "Suono della ruota", soundHint: "Clicca su un suono per ascoltarlo.",
+      classic: "Classico", classicDesc: "Piccoli «tac» secchi", deep: "Grave", deepDesc: "Colpi di legno profondi", fun: "Divertente", funDesc: "Bip buffi e fanfara",
+      prank: "Modalità scherzo", prankDesc: "Decidi tu l’ordine di uscita delle caselle.", prankPick: "Clicca sulle caselle nell’ordine che vuoi",
+      prankOrder: "Ordine di uscita", prankNone: "Nessun ordine impostato: la ruota è casuale.", prankFoot: "Quando la lista è vuota, la ruota torna casuale.", prankClear: "Svuota",
+      spin: "Gira", spinAria: "Gira la ruota", stopAria: "Ferma la ruota", cases: "Caselle", addPh: "Aggiungi una casella…", add: "Aggiungi",
+      shuffle: "Mescola", clear: "Cancella tutto", reset: "Ripristina", duration: "Durata del giro", instant: "Istantaneo", unit: "s",
+      eliminate: "Rimuovi le caselle estratte", eliminateDesc: "Ogni casella vincente scompare dalla ruota.", drawn: "Già estratte", restoreAll: "Rimetti tutte",
+      result: "Risultato", removeNote: "Questa casella verrà rimossa dalla ruota.", ok: "OK", cancel: "Annulla",
+      empty: "Ancora nessuna casella.", emptyWheel: "Aggiungi delle caselle →", del: "Elimina {x}", restore: "Rimetti «{x}» nella ruota",
+      prankDel: "Togli {x} dall’ordine", clearQ: "Cancellare tutto?", clearText: "Tutte le caselle verranno rimosse dalla ruota.",
+      resetQ: "Ripristinare?", resetText: "Le tue caselle verranno rinominate «Casella 1», «Casella 2»… e quelle già estratte rimesse nella ruota.", caseWord: "Casella" },
+    zh: { title: "抽奖转盘", h1: "转盘", subtitle: "添加选项，然后转动转盘。", settings: "设置",
+      themeDark: "切换到深色模式", themeLight: "切换到浅色模式", themeDarkTitle: "深色模式", themeLightTitle: "浅色模式",
+      cursor: "光标", curDefault: "默认", curGold: "金色箭头", curWand: "魔法棒", curPaw: "猫爪", focusEnter: "演示模式（隐藏菜单）", focusExit: "退出演示模式", colorAria: "更改“{x}”的颜色", colorAuto: "自动", colorCustom: "其他…", greenOn: "绿幕背景（用于 OBS）", greenOff: "移除绿幕", suspense: "悬念效果", suspenseDesc: "转盘有时看似停下……又往前挪一格。", spinHint: "快捷键：空格键。也可以用手拨动转盘。", paste: "粘贴列表", pasteHint: "每行一个选项，或用逗号分隔。", pasteNone: "未识别到选项", pasteOne: "识别到 1 个选项", pasteMany: "识别到 {x} 个选项", pasteAdd: "添加", pasteReplace: "替换", share: "复制链接", shareDone: "链接已复制！", shareHint: "可重建此转盘的链接：选项、颜色和设置。", shareFail: "请复制此链接：", history: "历史记录", historyClear: "清除", shareTitle: "分享转盘", historyEmpty: "还没有抽奖记录。", wheelTheme: "转盘主题", thGold: "金色", thNeon: "霓虹", thPastel: "粉彩", thWood: "木纹", thRetro: "复古", drums: "鼓声与掌声", drumsDesc: "转盘转动时击鼓，揭晓结果时鼓掌。", voice: "语音播报", voiceDesc: "大声朗读抽中的结果。", emoji: "添加表情", titlePh: "添加标题…", countdown: "倒计时", countdownDesc: "转盘启动前 3、2、1……", stats: "统计", volume: "音量", mute: "静音", unmute: "取消静音", funTitle: "趣味", funAria: "趣味选项", secLook: "外观", secSounds: "声音", secEffects: "效果", secDraws: "抽奖记录", siteColor: "网站颜色", modeLight: "浅色", modeGrey: "深灰", modeDark: "深色", modes: "模式", modesAria: "游戏模式", mystery: "神秘转盘", mysteryDesc: "转盘上的名称会被隐藏，抽中时才揭晓。", elimTitle: "淘汰模式", elimDesc: "转盘自动旋转，每轮淘汰一个选项，最后剩下的获胜。", elimStart: "开始淘汰", elimNeed: "至少需要 2 个选项。", elimStopHint: "按 STOP 或“停止”结束淘汰。", eliminated: "淘汰", winner: "获胜者", elimBanner: "淘汰中 · 剩余 {x} 个选项", elimStop: "停止", shortcuts: "键盘快捷键", kSpace: "空格", kEsc: "Esc", kSpin: "转动转盘", kStop: "停止转盘", kFocus: "演示模式", kMute: "静音 / 取消静音", kClose: "关闭窗口", language: "语言", sound: "转盘音效", soundHint: "点击音效即可试听。",
+      classic: "经典", classicDesc: "清脆的嗒嗒声", deep: "低沉", deepDesc: "低沉的木质敲击声", fun: "趣味", funDesc: "俏皮的哔哔声和号角",
+      prank: "恶作剧模式", prankDesc: "由你决定选项抽出的顺序。", prankPick: "按想要的顺序点击选项",
+      prankOrder: "抽出顺序", prankNone: "未设置顺序：转盘为随机。", prankFoot: "列表清空后，转盘恢复随机。", prankClear: "清空",
+      spin: "转动", spinAria: "转动转盘", stopAria: "停止转盘", cases: "选项", addPh: "添加选项…", add: "添加",
+      shuffle: "打乱", clear: "全部清除", reset: "重置", duration: "旋转时长", instant: "立即", unit: "秒",
+      eliminate: "移除已抽中的选项", eliminateDesc: "每个抽中的选项都会从转盘上消失。", drawn: "已抽中", restoreAll: "全部放回",
+      result: "结果", removeNote: "该选项将从转盘上移除。", ok: "确定", cancel: "取消",
+      empty: "还没有选项。", emptyWheel: "请添加选项 →", del: "删除 {x}", restore: "将“{x}”放回转盘",
+      prankDel: "从顺序中移除 {x}", clearQ: "全部清除？", clearText: "转盘上的所有选项都将被删除。",
+      resetQ: "重置？", resetText: "你的选项将被重命名为“选项 1”“选项 2”……，已抽中的选项也会放回转盘。", caseWord: "选项" },
+    ja: { title: "抽選ルーレット", h1: "ルーレット", subtitle: "項目を追加して、ルーレットを回しましょう。", settings: "設定",
+      themeDark: "ダークモードにする", themeLight: "ライトモードにする", themeDarkTitle: "ダークモード", themeLightTitle: "ライトモード",
+      cursor: "カーソル", curDefault: "標準", curGold: "金の矢印", curWand: "魔法の杖", curPaw: "ねこの手", focusEnter: "プレゼンモード（メニューを隠す）", focusExit: "プレゼンモードを終了", colorAria: "「{x}」の色を変更", colorAuto: "自動", colorCustom: "その他…", greenOn: "グリーンバック（OBS用）", greenOff: "グリーンバックを解除", suspense: "サスペンス演出", suspenseDesc: "ときどき止まったと見せかけて…もう1マス進みます。", spinHint: "ショートカット：スペースキー。ルーレットを手で回すこともできます。", paste: "リストを貼り付け", pasteHint: "1行に1項目、またはカンマ区切りで入力。", pasteNone: "項目が見つかりません", pasteOne: "1 個の項目", pasteMany: "{x} 個の項目", pasteAdd: "追加", pasteReplace: "置き換え", share: "リンクをコピー", shareDone: "コピーしました！", shareHint: "このルーレットを再現するリンク：項目・色・設定。", shareFail: "このリンクをコピーしてください：", history: "履歴", historyClear: "消去", shareTitle: "ルーレットを共有", historyEmpty: "まだ抽選していません。", wheelTheme: "ルーレットのテーマ", thGold: "ゴールド", thNeon: "ネオン", thPastel: "パステル", thWood: "ウッド", thRetro: "レトロ", drums: "ドラムロールと拍手", drumsDesc: "回転中はドラムロール、結果が出たら拍手。", voice: "音声アナウンス", voiceDesc: "結果を読み上げます。", emoji: "絵文字を追加", titlePh: "タイトルを追加…", countdown: "カウントダウン", countdownDesc: "回る前に 3、2、1…", stats: "統計", volume: "音量", mute: "ミュート", unmute: "ミュート解除", funTitle: "お楽しみ", funAria: "お楽しみ設定", secLook: "見た目", secSounds: "サウンド", secEffects: "演出", secDraws: "抽選記録", siteColor: "サイトの色", modeLight: "ライト", modeGrey: "ダークグレー", modeDark: "ダーク", modes: "モード", modesAria: "ゲームモード", mystery: "ミステリールーレット", mysteryDesc: "ルーレット上の名前は隠され、当たったときだけ表示されます。", elimTitle: "サバイバルモード", elimDesc: "ルーレットが自動で回り、毎回1つずつ脱落。最後に残った項目の勝ち。", elimStart: "サバイバル開始", elimNeed: "項目が2つ以上必要です。", elimStopHint: "STOP か「停止」で終了します。", eliminated: "脱落", winner: "優勝", elimBanner: "サバイバル中 · 残り {x} 項目", elimStop: "停止", shortcuts: "キーボードショートカット", kSpace: "スペース", kEsc: "Esc", kSpin: "ルーレットを回す", kStop: "ルーレットを止める", kFocus: "プレゼンモード", kMute: "ミュート / 解除", kClose: "ウィンドウを閉じる", language: "言語", sound: "ルーレットの音", soundHint: "音をクリックすると試聴できます。",
+      classic: "クラシック", classicDesc: "乾いた小さなカチカチ音", deep: "低音", deepDesc: "低く響く木の音", fun: "ファン", funDesc: "おもしろいピコピコ音とファンファーレ",
+      prank: "いたずらモード", prankDesc: "項目が出る順番を自分で決められます。", prankPick: "出したい順に項目をクリック",
+      prankOrder: "出る順番", prankNone: "順番が未設定：ルーレットはランダムです。", prankFoot: "リストが空になると、ランダムに戻ります。", prankClear: "クリア",
+      spin: "回す", spinAria: "ルーレットを回す", stopAria: "ルーレットを止める", cases: "項目", addPh: "項目を追加…", add: "追加",
+      shuffle: "シャッフル", clear: "すべて削除", reset: "リセット", duration: "回転時間", instant: "即時", unit: "秒",
+      eliminate: "当たった項目を外す", eliminateDesc: "当たった項目はルーレットから消えます。", drawn: "抽選済み", restoreAll: "すべて戻す",
+      result: "結果", removeNote: "この項目はルーレットから外されます。", ok: "OK", cancel: "キャンセル",
+      empty: "まだ項目がありません。", emptyWheel: "項目を追加してください →", del: "{x} を削除", restore: "「{x}」をルーレットに戻す",
+      prankDel: "{x} を順番から外す", clearQ: "すべて削除しますか？", clearText: "ルーレットの項目がすべて削除されます。",
+      resetQ: "リセットしますか？", resetText: "項目は「項目 1」「項目 2」…に名前が変わり、抽選済みの項目もルーレットに戻ります。", caseWord: "項目" },
+    ar: { title: "عجلة السحب", h1: "العجلة", subtitle: "أضف خاناتك، ثم أدر العجلة.", settings: "الإعدادات",
+      themeDark: "تفعيل الوضع الداكن", themeLight: "تفعيل الوضع الفاتح", themeDarkTitle: "الوضع الداكن", themeLightTitle: "الوضع الفاتح",
+      cursor: "المؤشر", curDefault: "عادي", curGold: "سهم ذهبي", curWand: "عصا سحرية", curPaw: "مخلب قطة", focusEnter: "وضع العرض (إخفاء القوائم)", focusExit: "الخروج من وضع العرض", colorAria: "تغيير لون {x}", colorAuto: "تلقائي", colorCustom: "لون آخر…", greenOn: "خلفية خضراء (لـ OBS)", greenOff: "إزالة الخلفية الخضراء", suspense: "مؤثر التشويق", suspenseDesc: "أحيانًا تبدو العجلة وكأنها توقفت… ثم تتقدم خانة أخرى.", spinHint: "اختصار: مفتاح المسافة. يمكنك أيضًا تدوير العجلة بيدك.", paste: "لصق قائمة", pasteHint: "خانة واحدة في كل سطر، أو مفصولة بفواصل.", pasteNone: "لم يتم العثور على خانات", pasteOne: "خانة واحدة", pasteMany: "{x} خانات", pasteAdd: "إضافة", pasteReplace: "استبدال", share: "نسخ الرابط", shareDone: "تم نسخ الرابط!", shareHint: "رابط يعيد إنشاء هذه العجلة: الخانات والألوان والإعدادات.", shareFail: "انسخ هذا الرابط:", history: "السجل", historyClear: "مسح", shareTitle: "مشاركة العجلة", historyEmpty: "لا توجد سحوبات بعد.", wheelTheme: "سمة العجلة", thGold: "ذهبي", thNeon: "نيون", thPastel: "باستيل", thWood: "خشب", thRetro: "ريترو", drums: "قرع الطبول والتصفيق", drumsDesc: "قرع طبول أثناء دوران العجلة، ثم تصفيق.", voice: "إعلان صوتي", voiceDesc: "تتم قراءة النتيجة بصوت عالٍ.", emoji: "إضافة رمز تعبيري", titlePh: "أضف عنوانًا…", countdown: "العد التنازلي", countdownDesc: "3، 2، 1… قبل أن تبدأ العجلة.", stats: "الإحصائيات", volume: "مستوى الصوت", mute: "كتم الصوت", unmute: "إلغاء كتم الصوت", funTitle: "مرح", funAria: "خيارات ممتعة", secLook: "المظهر", secSounds: "الأصوات", secEffects: "المؤثرات", secDraws: "السحوبات", siteColor: "لون الموقع", modeLight: "فاتح", modeGrey: "رمادي داكن", modeDark: "داكن", modes: "الأوضاع", modesAria: "أوضاع اللعب", mystery: "العجلة الغامضة", mysteryDesc: "الأسماء مخفية على العجلة ولا تظهر إلا عند السحب.", elimTitle: "وضع الإقصاء", elimDesc: "تدور العجلة تلقائيًا وتُقصي خانة في كل جولة. آخر خانة متبقية تفوز.", elimStart: "بدء الإقصاء", elimNeed: "تحتاج إلى خانتين على الأقل.", elimStopHint: "زر STOP أو «إيقاف» يُنهي الإقصاء.", eliminated: "أُقصيت", winner: "الفائز", elimBanner: "الإقصاء · تبقّى {x} خانات", elimStop: "إيقاف", shortcuts: "اختصارات لوحة المفاتيح", kSpace: "مسافة", kEsc: "Esc", kSpin: "تدوير العجلة", kStop: "إيقاف العجلة", kFocus: "وضع العرض", kMute: "كتم / تشغيل الصوت", kClose: "إغلاق نافذة", language: "اللغة", sound: "صوت العجلة", soundHint: "انقر على صوت لسماعه.",
+      classic: "كلاسيكي", classicDesc: "نقرات قصيرة وجافة", deep: "عميق", deepDesc: "طرقات خشبية منخفضة", fun: "مرح", funDesc: "صفارات طريفة ونغمة احتفالية",
+      prank: "وضع المقلب", prankDesc: "أنت تحدد ترتيب ظهور الخانات.", prankPick: "انقر على الخانات بالترتيب الذي تريده",
+      prankOrder: "ترتيب الظهور", prankNone: "لا يوجد ترتيب محدد: العجلة عشوائية.", prankFoot: "عندما تفرغ القائمة، تعود العجلة عشوائية.", prankClear: "إفراغ",
+      spin: "أدر", spinAria: "أدر العجلة", stopAria: "أوقف العجلة", cases: "الخانات", addPh: "أضف خانة…", add: "إضافة",
+      shuffle: "خلط", clear: "مسح الكل", reset: "إعادة الضبط", duration: "مدة الدوران", instant: "فوري", unit: "ث",
+      eliminate: "إزالة الخانات المسحوبة", eliminateDesc: "تختفي كل خانة فائزة من العجلة.", drawn: "سُحبت بالفعل", restoreAll: "إرجاع الكل",
+      result: "النتيجة", removeNote: "ستُزال هذه الخانة من العجلة.", ok: "حسنًا", cancel: "إلغاء",
+      empty: "لا توجد خانات بعد.", emptyWheel: "← أضف خانات", del: "حذف {x}", restore: "إرجاع «{x}» إلى العجلة",
+      prankDel: "إزالة {x} من الترتيب", clearQ: "مسح الكل؟", clearText: "ستُحذف جميع الخانات من العجلة.",
+      resetQ: "إعادة الضبط؟", resetText: "ستتم إعادة تسمية خاناتك إلى «خانة 1» و«خانة 2»… وإرجاع الخانات المسحوبة إلى العجلة.", caseWord: "خانة" }
+  };
+  let lang = "fr";   // français par défaut, à chaque chargement
+  const t = (k, x) => (I18N[lang][k] ?? I18N.fr[k]).replace("{x}", x ?? "");
+  const caseName = n => t("caseWord") + " " + n;
+  // reconnaît « Case 3 », « Slot 3 », « 选项 3 »… quelle que soit la langue
+  const CASE_RE = new RegExp("^(" + Object.values(I18N).map(l => l.caseWord).join("|") + ")\\s*(\\d+)$", "i");
+  const caseNum = s => { const m = CASE_RE.exec(String(s).trim()); return m ? +m[2] : null; };
+  const defaults = () => [caseName(1), caseName(2)];
+  const DEFAULTS = defaults();
+
+  // Rien n'est conservé : à chaque chargement, tout revient aux valeurs par défaut.
+  // (on efface aussi ce que les anciennes versions avaient enregistré)
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith("roue.")).forEach(k => localStorage.removeItem(k));
+  } catch {}
+  const store = { get: (k, d) => d, set: () => {} };
+
+  // purge des anciennes listes enregistrées
+  try { localStorage.removeItem("roue.items"); localStorage.removeItem("roue.drawn"); } catch {}
+  let items = store.get("roue.v2.items", DEFAULTS.slice());
+  let drawn = store.get("roue.v2.drawn", []);
+  // ancienne liste par défaut « Choix N » → « Case N »
+  items = items.map(t => /^Choix \d+$/.test(t) ? t.replace("Choix", "Case") : t);
+  drawn = drawn.map(t => /^Choix \d+$/.test(t) ? t.replace("Choix", "Case") : t);
+  // ancienne liste par défaut de 8 cases jamais modifiée → nouvelle valeur par défaut
+  if (!drawn.length && items.length === 8 && items.every((v, i) => v === "Case " + (i + 1))) items = defaults();
+  // couleur choisie pour chaque case (null = couleur automatique du dégradé), en parallèle de items / drawn
+  let colors = items.map(() => null);
+  let drawnColors = drawn.map(() => null);
+  const elim = document.getElementById("eliminate");
+  elim.checked = store.get("roue.elim", false);
+  const speed = document.getElementById("speed"), speedOut = document.getElementById("speedOut");
+  speed.value = store.get("roue.speed", 5);
+  const showSpeed = () => { speedOut.textContent = +speed.value === 0 ? t("instant") : speed.value + " " + t("unit"); };
+  showSpeed();
+  speed.addEventListener("input", () => { showSpeed(); store.set("roue.speed", +speed.value); });
+
+  // ---------- Lien partagé (#r=...) ----------
+  // Tout tient dans l'adresse (après le #) : rien n'est envoyé à un serveur.
+  const b64enc = str => { let bin = ""; new TextEncoder().encode(str).forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const b64dec = code => { const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/")); return new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))); };
+  const HEX_RE = /^#[0-9a-f]{6}$/i;
+  function loadFromHash() {
+    const m = /^#r=([\w-]+)$/.exec(location.hash);
+    if (!m) return false;
+    try {
+      const d = JSON.parse(b64dec(m[1]));
+      if (Array.isArray(d.i)) {
+        const keep = [], cols = [];
+        d.i.forEach((v, k) => {
+          if (typeof v !== "string" || !v.trim()) return;
+          keep.push(v.trim().slice(0, 40));
+          const c = Array.isArray(d.c) ? d.c[k] : null;
+          cols.push(typeof c === "string" && HEX_RE.test(c) ? c : null);
+        });
+        if (keep.length) { items = keep.slice(0, 500); colors = cols.slice(0, 500); drawn = []; drawnColors = []; }
+      }
+      if (typeof d.t === "string") {
+        const ti = document.getElementById("wheelTitle");
+        ti.value = d.t.trim().slice(0, 60);
+        document.documentElement.classList.toggle("has-title", !!ti.value);
+      }
+      if (Number.isFinite(d.s)) speed.value = Math.max(0, Math.min(60, Math.round(d.s)));
+      elim.checked = d.e === 1;
+      showSpeed();
+    } catch {}
+    // on retire le code de l'adresse : un rafraîchissement revient aux valeurs par défaut, comme d'habitude
+    try { window.history.replaceState(null, "", location.pathname + location.search); } catch {}
+    return true;
+  }
+  loadFromHash();
+
+  const $ = id => document.getElementById(id);
+  const frame = $("frame"), wheel = $("wheel"), pointer = $("pointer");
+  const fctx = frame.getContext("2d"), wctx = wheel.getContext("2d");
+
+  const S = 600, C = S / 2;
+  const R_OUT = 298, R_RIM_IN = 252, R_SEG = 246, R_LIGHT = 275, N_LIGHTS = 24;
+  let rotation = 0, spinning = false, lightPhase = 0;
+  let hl = null;   // case gagnante mise en valeur { idx, t0 }
+  let elimRun = null;   // mode élimination en cours { stop, timer }
+
+  function setupCanvas(cv, ctx) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = S * dpr; cv.height = S * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // Dégradé de teintes façon roue d'origine : rouge → orange → jaune → vert → bleu → violet → rose
+  // ---------- Thèmes de roue ----------
+  // seg : couleur des cases ; ring : liserés ; rim : jante (null = jante d'origine, blanche en mode sombre)
+  const listSeg = arr => (i, n) => {
+    let k = i % arr.length;
+    if (n > 1 && i === n - 1 && k === 0) k = 1;          // évite deux cases voisines identiques (dernière / première)
+    const [hue, sat, light] = arr[k];
+    return { hue, sat, light };
+  };
+  const THEMES = {
+    gold:   { label: "thGold", ring: ["#f5d26a", "#c8901f", "#f0c552"], rim: null, seg: null, sep: "rgba(255,255,255,.95)" },
+    neon:   { label: "thNeon", ring: ["#ff3df2", "#7a2cff", "#22e6ff"], rim: ["#1a1636", "#0b0a1a", "#16122e"],
+              seg: listSeg([[320, 100, 58], [190, 100, 46], [275, 95, 62], [140, 90, 44], [48, 100, 52], [0, 100, 60]]),
+              sep: "rgba(10,8,25,.95)",
+              lights: { glowOn: "rgba(255,61,242,.95)", glowOff: "rgba(34,230,255,.3)", glow0: "rgba(160,60,255,0)", on: "#ffffff", off: "#7de9ff" } },
+    pastel: { label: "thPastel", ring: ["#f8d7e0", "#e2a9bb", "#f6cfda"], rim: ["#fff7f2", "#ffffff", "#f8e9e3"],
+              seg: (i, n) => ({ hue: (340 + (i * 360) / Math.max(n, 1)) % 360, sat: 72, light: 74 }),
+              sep: "rgba(255,255,255,.95)",
+              lights: { glowOn: "rgba(255,160,190,.75)", glowOff: "rgba(255,160,190,.15)", glow0: "rgba(255,160,190,0)", on: "#ffbfd0", off: "#f4e3e8", strokeOn: "#e29ab0", strokeOff: "#e6d0d7" } },
+    wood:   { label: "thWood", ring: ["#e2c07a", "#9c7330", "#d6af60"], rim: ["#8f5d33", "#6b4220", "#7d4f29"], grain: true,
+              seg: listSeg([[18, 55, 47], [42, 62, 50], [85, 28, 40], [175, 28, 38], [352, 40, 40], [30, 38, 58]]),
+              sep: "rgba(255,244,225,.9)",
+              lights: { glowOn: "rgba(255,190,90,.85)", glowOff: "rgba(255,190,90,.22)", glow0: "rgba(255,190,90,0)", on: "#ffe2a0", off: "#c99a5a" } },
+    retro:  { label: "thRetro", ring: ["#f6e7c8", "#d8bd88", "#f6e7c8"], rim: ["#d64a33", "#b8321f", "#cf432d"],
+              seg: listSeg([[24, 88, 54], [44, 92, 54], [172, 55, 38], [8, 72, 46], [28, 45, 33]]),
+              sep: "rgba(255,248,232,.95)",
+              lights: { glowOn: "rgba(255,240,200,.9)", glowOff: "rgba(255,225,190,.3)", glow0: "rgba(255,225,190,0)", on: "#fff6dc", off: "#f0c3a8" } }
+  };
+  let wheelTheme = "gold";   // doré par défaut, à chaque chargement
+  const theme = () => THEMES[wheelTheme];
+
+  function colorFor(i, n) {
+    if (theme().seg) return theme().seg(i, n);
+    const hue = (355 + (i * 330) / Math.max(n, 1)) % 360;
+    const light = hue > 40 && hue < 70 ? 58 : 50;
+    const sat = hue > 60 && hue < 200 ? 50 : 72;
+    return { hue, sat, light };
+  }
+  const hsl = (c, dl = 0) => `hsl(${c.hue} ${c.sat}% ${c.light + dl}%)`;
+  function hexToHsl(hex) {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0, sat = 0;
+    if (d) {
+      sat = d / (1 - Math.abs(2 * l - 1));
+      h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    return { hue: Math.round(h), sat: Math.round(sat * 100), light: Math.round(l * 100) };
+  }
+  // couleur réelle d'une case : celle choisie, sinon celle du dégradé
+  const colorOf = i => colors[i] ? hexToHsl(colors[i]) : colorFor(i, items.length);
+
+  // ---------- Roue mystère : ordre et couleurs dissociés de la liste ----------
+  // slots[s] = index (dans items) de la case affichée à la position s de la roue.
+  // En mode mystère l'ordre est mélangé et toutes les cases ont la même teinte neutre :
+  // impossible de deviner une case par sa couleur ou sa place dans la liste.
+  let slots = null;
+  const isMystery = () => !!document.getElementById("mystery")?.checked;
+  function shuffleSlots() {
+    slots = items.map((_, i) => i);
+    for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  }
+  function order() {
+    if (!isMystery()) return items.map((_, i) => i);
+    if (!slots || slots.length !== items.length) shuffleSlots();
+    return slots;
+  }
+  const slotOf = i => order().indexOf(i);
+  const MYSTERY_TONES = [{ hue: 252, sat: 32, light: 27 }, { hue: 252, sat: 30, light: 43 }, { hue: 252, sat: 26, light: 35 }];
+  const mysteryTone = (s, n) => MYSTERY_TONES[(n % 2 && s === n - 1 && n > 1) ? 2 : s % 2];
+
+  const isDark = () => document.documentElement.dataset.theme === "dark";
+  const GOLD_LIGHTS = { glowOn: "rgba(255,230,150,.9)", glowOff: "rgba(255,220,130,.35)", glow0: "rgba(255,220,130,0)", on: "#fff8dc", off: "#e8cf8a" };
+  const GOLD_LIGHTS_DARK = { glowOn: "rgba(245,180,40,.55)", glowOff: "rgba(245,180,40,.12)", glow0: "rgba(245,180,40,0)", on: "#f5c23a", off: "#e3d6b3", strokeOn: "#c8901f", strokeOff: "#cfc3a3" };
+  function drawFrame() {
+    const dark = isDark(), th = theme();
+    fctx.clearRect(0, 0, S, S);
+    // anneau extérieur
+    fctx.beginPath(); fctx.arc(C, C, R_OUT, 0, Math.PI * 2);
+    const g = fctx.createLinearGradient(0, 0, S, S);
+    g.addColorStop(0, th.ring[0]); g.addColorStop(.5, th.ring[1]); g.addColorStop(1, th.ring[2]);
+    fctx.fillStyle = g; fctx.fill();
+    // jante
+    fctx.beginPath(); fctx.arc(C, C, R_OUT - 6, 0, Math.PI * 2);
+    if (th.rim) {
+      const rim = fctx.createRadialGradient(C, C, R_RIM_IN, C, C, R_OUT - 6);
+      rim.addColorStop(0, th.rim[0]); rim.addColorStop(.4, th.rim[1]); rim.addColorStop(1, th.rim[2]);
+      fctx.fillStyle = rim;
+    } else if (dark) {
+      const rim = fctx.createRadialGradient(C, C, R_RIM_IN, C, C, R_OUT - 6);
+      rim.addColorStop(0, "#e9e6df"); rim.addColorStop(.35, "#fbfaf7"); rim.addColorStop(1, "#e4e0d7");
+      fctx.fillStyle = rim;
+    } else fctx.fillStyle = "#1c1b29";
+    fctx.fill();
+    // veines du bois
+    if (th.grain) {
+      fctx.save();
+      for (let k = 0; k < 14; k++) {
+        const rr = R_RIM_IN + 3 + k * ((R_OUT - 9 - R_RIM_IN) / 14);
+        fctx.beginPath(); fctx.arc(C, C, rr, 0, Math.PI * 2);
+        fctx.lineWidth = 1 + (k * 7 % 3);
+        fctx.strokeStyle = k % 2 ? "rgba(255,225,180,.07)" : "rgba(40,18,4,.16)";
+        fctx.stroke();
+      }
+      fctx.restore();
+    }
+    // fin liseré intérieur
+    fctx.beginPath(); fctx.arc(C, C, R_RIM_IN, 0, Math.PI * 2);
+    fctx.fillStyle = g; fctx.fill();
+    // ampoules
+    const L = th.lights || (dark ? GOLD_LIGHTS_DARK : GOLD_LIGHTS);
+    for (let i = 0; i < N_LIGHTS; i++) {
+      const a = (i / N_LIGHTS) * Math.PI * 2 - Math.PI / 2;
+      const x = C + Math.cos(a) * R_LIGHT, y = C + Math.sin(a) * R_LIGHT;
+      const on = (i + lightPhase) % 2 === 0;
+      const glow = fctx.createRadialGradient(x, y, 0, x, y, 16);
+      glow.addColorStop(0, on ? L.glowOn : L.glowOff);
+      glow.addColorStop(1, L.glow0);
+      fctx.fillStyle = glow;
+      fctx.beginPath(); fctx.arc(x, y, 16, 0, Math.PI * 2); fctx.fill();
+      fctx.beginPath(); fctx.arc(x, y, 7, 0, Math.PI * 2);
+      fctx.fillStyle = on ? L.on : L.off;
+      fctx.fill();
+      if (L.strokeOn) { fctx.lineWidth = 1.2; fctx.strokeStyle = on ? L.strokeOn : L.strokeOff; fctx.stroke(); }
+    }
+  }
+
+  function fitText(ctx, text, maxW, maxH, maxSize) {
+    let size = maxSize;
+    while (size > 9) {
+      ctx.font = `800 ${size}px Poppins, system-ui, sans-serif`;
+      if (ctx.measureText(text).width <= maxW && size <= maxH) break;
+      size -= 1;
+    }
+    let t = text;
+    if (ctx.measureText(t).width > maxW) {
+      while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
+      t += "…";
+    }
+    return t;
+  }
+
+  function sizeFor(text, maxW, maxH) {
+    let size = 24;
+    while (size > 9) {
+      wctx.font = `800 ${size}px Poppins, system-ui, sans-serif`;
+      if (wctx.measureText(text).width <= maxW && size <= maxH) break;
+      size--;
+    }
+    return size;
+  }
+
+  function drawWheel() {
+    wctx.clearRect(0, 0, S, S);
+    const n = items.length;
+    if (n === 0) {
+      wctx.beginPath(); wctx.arc(C, C, R_SEG, 0, Math.PI * 2);
+      wctx.fillStyle = isDark() ? (getComputedStyle(document.documentElement).getPropertyValue("--empty-wheel").trim() || "#26252b") : "#ece8de"; wctx.fill();
+      wctx.fillStyle = isDark() ? "#8d8b97" : "#9a97a6";
+      wctx.font = "600 18px Poppins, system-ui, sans-serif";
+      wctx.textAlign = "center";
+      // la roue est tournée en CSS : on compense pour que le texte reste bien droit
+      wctx.save();
+      wctx.translate(C, C); wctx.rotate(-rotation);
+      wctx.fillText(t("emptyWheel"), 0, -90);
+      wctx.restore();
+      return;
+    }
+    const a = (Math.PI * 2) / n;
+    const ord = order(), myst = isMystery();
+    for (let s = 0; s < n; s++) {
+      const i = ord[s];
+      const start = -Math.PI / 2 + s * a, end = start + a;
+      // mystère : teinte neutre, sauf la case gagnante qui retrouve sa vraie couleur
+      const col = myst && !(hl && hl.idx === i) ? mysteryTone(s, n) : colorOf(i);
+      const grad = wctx.createRadialGradient(C, C, 40, C, C, R_SEG);
+      grad.addColorStop(0, hsl(col, 8));
+      grad.addColorStop(1, hsl(col, -6));
+      wctx.beginPath(); wctx.moveTo(C, C);
+      wctx.arc(C, C, R_SEG, start, end); wctx.closePath();
+      wctx.fillStyle = grad; wctx.fill();
+    }
+    // séparateurs blancs
+    if (n > 1) {
+      wctx.strokeStyle = theme().sep; wctx.lineWidth = 2.5;
+      for (let i = 0; i < n; i++) {
+        const ang = -Math.PI / 2 + i * a;
+        wctx.beginPath(); wctx.moveTo(C, C);
+        wctx.lineTo(C + Math.cos(ang) * R_SEG, C + Math.sin(ang) * R_SEG); wctx.stroke();
+      }
+    }
+    // textes (radiaux, lisibles depuis le bord)
+    const rText = R_SEG - 22, rInner = 78;
+    for (let s = 0; s < n; s++) {
+      const i = ord[s];
+      const mid = -Math.PI / 2 + (s + .5) * a;
+      wctx.save();
+      wctx.translate(C, C); wctx.rotate(mid);
+      const arcH = n === 1 ? 60 : 2 * Math.sin(a / 2) * ((rText + rInner) / 2) * 0.75;
+      const hidden = myst && !(hl && hl.idx === i);
+      const maxW = rText - rInner, txt = hidden ? "?" : items[i].toUpperCase();
+      let lines = [txt], size = sizeFor(txt, maxW, arcH);
+      if (hidden) size = Math.max(size, Math.min(40, arcH));   // le « ? » mystère, bien visible
+      const words = txt.split(" ");
+      if (size < 17 && words.length > 1) {
+        // coupe en deux lignes équilibrées
+        let best = 1, bestDiff = Infinity;
+        for (let w = 1; w < words.length; w++) {
+          const d = Math.abs(words.slice(0, w).join(" ").length - words.slice(w).join(" ").length);
+          if (d < bestDiff) { bestDiff = d; best = w; }
+        }
+        const two = [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+        const s2 = Math.min(sizeFor(two[0], maxW, arcH / 2.1), sizeFor(two[1], maxW, arcH / 2.1));
+        if (s2 > size) { lines = two; size = s2; }
+      }
+      wctx.font = `800 ${size}px Poppins, system-ui, sans-serif`;
+      wctx.textAlign = "right"; wctx.textBaseline = "middle";
+      wctx.lineJoin = "round";
+      wctx.lineWidth = Math.max(3, size / 4.5); wctx.strokeStyle = "rgba(28,27,41,.85)";
+      wctx.fillStyle = "#fff";
+      lines.forEach((ln, j) => {
+        const label = fitText(wctx, ln, maxW, 999, size);
+        const y = (j - (lines.length - 1) / 2) * size * 1.08 + 1;
+        wctx.strokeText(label, rText, y);
+        wctx.fillText(label, rText, y);
+      });
+      wctx.restore();
+    }
+    // petits picots aux frontières des cases (le pointeur les « touche »)
+    if (n > 1) {
+      for (let i = 0; i < n; i++) {
+        const ang = -Math.PI / 2 + i * a;
+        const x = C + Math.cos(ang) * (R_SEG - 9), y = C + Math.sin(ang) * (R_SEG - 9);
+        wctx.beginPath(); wctx.arc(x, y, 5.5, 0, Math.PI * 2);
+        const pg = wctx.createRadialGradient(x - 1.5, y - 1.5, 0, x, y, 6);
+        pg.addColorStop(0, "#fff6d0"); pg.addColorStop(.5, "#f0c548"); pg.addColorStop(1, "#b8871b");
+        wctx.fillStyle = pg; wctx.fill();
+        wctx.lineWidth = 1.5; wctx.strokeStyle = "#1c1b29"; wctx.stroke();
+      }
+    }
+    // ombre intérieure légère
+    const sh = wctx.createRadialGradient(C, C, R_SEG - 30, C, C, R_SEG);
+    sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.18)");
+    wctx.beginPath(); wctx.arc(C, C, R_SEG, 0, Math.PI * 2); wctx.fillStyle = sh; wctx.fill();
+    // case gagnante : les autres s'assombrissent, elle clignote avec un contour doré
+    if (hl && hl.idx < n) {
+      const el = performance.now() - hl.t0, fade = Math.min(1, el / 250);
+      const pulse = el < 1500 ? (1 - Math.cos((el / 1500) * Math.PI * 6)) / 2 : .45;
+      const hs = ord.indexOf(hl.idx);
+      for (let s = 0; s < n; s++) {
+        if (s === hs) continue;
+        const st = -Math.PI / 2 + s * a;
+        wctx.beginPath(); wctx.moveTo(C, C); wctx.arc(C, C, R_SEG, st, st + a); wctx.closePath();
+        wctx.fillStyle = `rgba(14,13,24,${.5 * fade})`; wctx.fill();
+      }
+      const st = -Math.PI / 2 + hs * a;
+      wctx.beginPath(); wctx.moveTo(C, C); wctx.arc(C, C, R_SEG - 3, st, st + a); wctx.closePath();
+      wctx.fillStyle = `rgba(255,255,255,${.3 * pulse})`; wctx.fill();
+      wctx.save();
+      wctx.lineJoin = "round"; wctx.lineWidth = 6; wctx.strokeStyle = "#f6cd4c";
+      wctx.shadowColor = "rgba(246,205,76,.9)"; wctx.shadowBlur = 6 + 16 * pulse;
+      wctx.stroke();
+      wctx.restore();
+    }
+  }
+
+  function applyRotation() { wheel.style.transform = `rotate(${rotation}rad)`; }
+
+  // ---------- Liste ----------
+  const list = $("list");
+  function save() { store.set("roue.v2.items", items); store.set("roue.v2.drawn", drawn); }
+  let rendering = false;
+  function render() {
+    rendering = true;
+    try { renderInner(); } finally { rendering = false; }
+  }
+  function renderInner() {
+    list.innerHTML = "";
+    if (!items.length) {
+      list.innerHTML = "";
+      const em = document.createElement("li"); em.className = "empty"; em.textContent = t("empty"); list.append(em);
+    }
+    items.forEach((name, i) => {
+      const li = document.createElement("li");
+      const sw = document.createElement("button");
+      sw.type = "button";
+      sw.className = "swatch"; sw.style.background = hsl(colorOf(i));
+      sw.setAttribute("aria-label", t("colorAria", name));
+      sw.setAttribute("aria-haspopup", "dialog");
+      sw.addEventListener("click", e => { e.stopPropagation(); if (!spinning) openColorPop(i, sw); });
+      const inp = document.createElement("input");
+      inp.type = "text"; inp.value = name; inp.maxLength = 40;
+      let prev = name;
+      inp.addEventListener("input", () => {
+        if (spinning) { inp.value = items[i]; return; }
+        // 3) le renommage suit aussi dans l'ordre du Mode Prank
+        prankQueue = prankQueue.map(q => q === prev ? inp.value : q);
+        prev = inp.value;
+        items[i] = inp.value; save(); drawWheel(); renderPrank();
+      });
+      inp.addEventListener("blur", () => {
+        // ignoré pendant un redessin de la liste (le navigateur peut « flouter » le champ en le retirant)
+        if (spinning || rendering || !inp.isConnected) return;
+        // on ne supprime que si la case à cet index est bien celle qu'on vient de vider
+        if (!inp.value.trim() && items[i] !== undefined && !items[i].trim()) { items.splice(i, 1); colors.splice(i, 1); save(); render(); }
+      });
+      const del = document.createElement("button");
+      del.className = "del"; del.type = "button"; del.textContent = "×";
+      del.setAttribute("aria-label", t("del", name));
+      // 2) le clic sur × ne fait pas perdre le focus au champ en cours : pas de redessin qui « avale » le clic
+      del.addEventListener("pointerdown", e => e.preventDefault());
+      del.addEventListener("click", () => {
+        if (spinning) return;
+        items.splice(i, 1); colors.splice(i, 1);
+        // supprime aussi une case dont on venait d'effacer le nom
+        const keep = items.map(v => !!v.trim());
+        items = items.filter((_, k) => keep[k]); colors = colors.filter((_, k) => keep[k]);
+        save(); render();
+      });
+      li.append(sw, inp, del);
+      list.append(li);
+    });
+    $("count").textContent = items.length;
+    // 1) verrou pendant le spin : rien ne doit changer les cases tant que la roue tourne
+    const busy = spinning || !!elimRun;
+    document.querySelector(".panel").classList.toggle("locked", busy);
+    document.querySelectorAll(".panel input[type=text], .panel .del, .panel .swatch, .add-row button, .tools button, #restore, #drawnList button")
+      .forEach(el => { el.disabled = busy; });
+    $("spin").disabled = $("hub").disabled = items.length === 0 || busy;
+    $("shareBtn").disabled = items.length === 0 || busy;
+    $("stop").disabled = elimRun ? false : (!spinning || braking || landing);
+    updateElimUI();
+    const dw = $("drawn");
+    dw.classList.toggle("show", drawn.length > 0);
+    $("drawnList").innerHTML = "";
+    drawn.forEach((d, j) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = t("restore", d);
+      b.setAttribute("aria-label", t("restore", d));
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>';
+      const sp = document.createElement("span"); sp.textContent = d;
+      b.append(sp);
+      b.onclick = () => { if (spinning) return; drawn.splice(j, 1); items.push(d); colors.push(drawnColors.splice(j, 1)[0] ?? null); save(); render(); };
+      $("drawnList").append(b);
+    });
+    drawWheel();
+    renderPrank();
+  }
+
+  // ---------- Palette de couleur d'une case ----------
+  const PALETTE = ["#e23a48", "#ff6b6b", "#f97316", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#16a34a",
+                   "#10b981", "#14b8a6", "#06b6d4", "#38bdf8", "#3b82f6", "#1d4ed8", "#6366f1", "#8b5cf6",
+                   "#a855f7", "#d946ef", "#ec4899", "#f43f5e", "#92400e", "#d6b88a", "#64748b", "#1f2937"];
+  const colorPop = $("colorPop");
+  let colorTarget = -1, colorBtn = null;
+  PALETTE.forEach(hex => {
+    const b = document.createElement("button");
+    b.type = "button"; b.style.background = hex; b.dataset.hex = hex; b.setAttribute("aria-label", hex);
+    b.onclick = () => { setItemColor(hex); closeColorPop(); };
+    $("colorGrid").append(b);
+  });
+  function setItemColor(hex) {
+    if (colorTarget < 0 || colorTarget >= items.length || spinning) return;
+    colors[colorTarget] = hex;
+    save(); render();
+  }
+  function openColorPop(i, btn) {
+    if (colorTarget === i && colorPop.classList.contains("open")) { closeColorPop(); return; }
+    colorTarget = i; colorBtn = btn;
+    const cur = colors[i];
+    colorPop.querySelectorAll(".color-grid button").forEach(b => b.setAttribute("aria-pressed", b.dataset.hex === cur));
+    $("colorAuto").setAttribute("aria-pressed", !cur);
+    $("colorCustom").value = cur || "#e23a48";
+    colorPop.setAttribute("aria-label", t("colorAria", items[i]));
+    colorPop.classList.add("open");
+    const r = btn.getBoundingClientRect(), w = colorPop.offsetWidth, h = colorPop.offsetHeight;
+    let left = document.documentElement.dir === "rtl" ? r.right - w : r.left - 6;
+    left = Math.max(8, Math.min(left, innerWidth - w - 8));
+    let top = r.bottom + 8;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    colorPop.style.left = left + "px"; colorPop.style.top = top + "px";
+    btn.setAttribute("aria-expanded", "true");
+  }
+  function closeColorPop() {
+    colorPop.classList.remove("open");
+    colorTarget = -1; colorBtn = null;
+    document.querySelectorAll(".swatch[aria-expanded]").forEach(b => b.removeAttribute("aria-expanded"));
+  }
+  $("colorAuto").onclick = () => { if (colorTarget >= 0) { colors[colorTarget] = null; save(); render(); } closeColorPop(); };
+  $("colorCustom").addEventListener("input", e => {
+    // aperçu en direct : on ne redessine pas la liste pour garder la palette ouverte
+    if (colorTarget < 0 || spinning) return;
+    colors[colorTarget] = e.target.value;
+    drawWheel(); renderPrank();
+    if (colorBtn) colorBtn.style.background = e.target.value;
+  });
+  $("colorCustom").addEventListener("change", () => { save(); render(); closeColorPop(); });
+  colorPop.addEventListener("click", e => e.stopPropagation());
+  document.addEventListener("click", () => { if (colorPop.classList.contains("open")) closeColorPop(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeColorPop(); });
+  window.addEventListener("resize", closeColorPop);
+  document.addEventListener("scroll", closeColorPop, true);
+
+  $("addForm").addEventListener("submit", e => {
+    e.preventDefault();
+    if (spinning) return;
+    const v = $("newItem").value.trim();
+    if (!v) {
+      // champ vide : on ajoute « Case N », N = (plus grand numéro de case existant, ou nombre de cases) + 1
+      // (les cases déjà tirées comptent aussi, pour ne pas recréer un doublon)
+      const nums = [...items, ...drawn].map(caseNum).filter(n => n !== null);
+      items.push(caseName(Math.max(items.length, ...nums) + 1)); colors.push(null);
+      save(); render();
+      return;
+    }
+    v.split(/[,;\n]/).map(s => s.trim()).filter(Boolean).forEach(s => { items.push(s); colors.push(null); });
+    $("newItem").value = "";
+    save(); render();
+  });
+  $("shuffle").onclick = () => { if (spinning) return; for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; [colors[i], colors[j]] = [colors[j], colors[i]]; } save(); render(); };
+  // ---------- Confirmation ----------
+  let confirmCb = null;
+  function askConfirm(title, text, okLabel, onYes) {
+    $("confirmTitle").textContent = title;
+    $("confirmText").textContent = text;
+    $("confirmYes").textContent = okLabel;
+    confirmCb = onYes;
+    $("confirmModal").classList.add("open");
+    $("confirmNo").focus();
+  }
+  function closeConfirm(ok) {
+    $("confirmModal").classList.remove("open");
+    const cb = confirmCb; confirmCb = null;
+    if (ok && cb && !spinning) cb();
+  }
+  $("confirmYes").onclick = () => closeConfirm(true);
+  $("confirmNo").onclick = () => closeConfirm(false);
+  $("confirmModal").addEventListener("click", e => { if (e.target.id === "confirmModal") closeConfirm(false); });
+  document.addEventListener("keydown", e => {
+    if (!$("confirmModal").classList.contains("open")) return;
+    if (e.key === "Escape") { e.preventDefault(); closeConfirm(false); }
+  });
+
+  $("clear").onclick = () => {
+    if (spinning || (!items.length && !drawn.length)) return;
+    askConfirm(t("clearQ"), t("clearText"), t("clear"),
+      () => { items = []; drawn = []; colors = []; drawnColors = []; save(); render(); });
+  };
+  // « Réinitialiser » garde le même nombre de cases (tirées comprises) et les renumérote Case 1, 2, 3…
+  // (« Tout effacer », lui, vide complètement la roue)
+  $("reset").onclick = () => !spinning && askConfirm(t("resetQ"), t("resetText"), t("reset"), () => {
+    const total = items.length + drawn.length;
+    items = total ? Array.from({ length: total }, (_, i) => caseName(i + 1)) : defaults();
+    drawn = [];
+    colors = items.map(() => null); drawnColors = [];   // les couleurs reviennent au dégradé automatique
+    prankQueue = [];   // les anciens noms n'existent plus
+    save(); render();
+  });
+
+  // Demande confirmation avant de rafraîchir / quitter la page
+  window.addEventListener("beforeunload", e => { e.preventDefault(); e.returnValue = ""; });
+  $("restore").onclick = () => { if (spinning) return; items.push(...drawn); colors.push(...drawnColors); drawn = []; drawnColors = []; save(); render(); };
+  elim.onchange = () => store.set("roue.elim", elim.checked);
+
+  // ---------- Son ----------
+  let actx, noiseBuf;
+  function audio() {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    if (!noiseBuf) {
+      noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.05, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    }
+    return actx;
+  }
+  // tous les sons passent par un réglage de volume commun
+  let volume = 1, lastVolume = 1, outGain = null;
+  function outNode(ac) {
+    if (!outGain) { outGain = ac.createGain(); outGain.gain.value = volume * volume; outGain.connect(ac.destination); }
+    return outGain;
+  }
+  // « tac » du pointeur qui heurte un picot : claquement bref + petit ton boisé
+  function peg(freq = 900, vol = 0.22) {
+    try {
+      const ac = audio(), t = ac.currentTime;
+      const src = ac.createBufferSource(); src.buffer = noiseBuf;
+      const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = freq * 2.2; bp.Q.value = 3;
+      const gn = ac.createGain(); gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(.0001, t + .04);
+      src.connect(bp).connect(gn).connect(outNode(ac)); src.start(t);
+      const o = ac.createOscillator(), go = ac.createGain();
+      o.type = "triangle";
+      o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * .6, t + .05);
+      go.gain.setValueAtTime(vol * .5, t); go.gain.exponentialRampToValueAtTime(.0001, t + .06);
+      o.connect(go).connect(outNode(ac)); o.start(t); o.stop(t + .07);
+    } catch {}
+  }
+  // dernier « tac », un peu plus aigu, suivi d'un petit carillon
+  function finalPeg() {
+    peg(1250, .28);
+    try {
+      const ac = audio(), t = ac.currentTime + .06;
+      [1568, 2093].forEach((f, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(.0001, t + i * .09);
+        g.gain.exponentialRampToValueAtTime(.12, t + i * .09 + .01);
+        g.gain.exponentialRampToValueAtTime(.0001, t + i * .09 + .5);
+        o.connect(g).connect(outNode(ac)); o.start(t + i * .09); o.stop(t + i * .09 + .55);
+      });
+    } catch {}
+  }
+  // ---- Son « Grave » : coup de bois sourd, final un peu plus haut + cloche grave
+  function thud(freq = 170, vol = 0.32) {
+    try {
+      const ac = audio(), t = ac.currentTime;
+      const src = ac.createBufferSource(); src.buffer = noiseBuf;
+      const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = freq * 4;
+      const gn = ac.createGain(); gn.gain.setValueAtTime(vol * .7, t); gn.gain.exponentialRampToValueAtTime(.0001, t + .06);
+      src.connect(lp).connect(gn).connect(outNode(ac)); src.start(t);
+      const o = ac.createOscillator(), go = ac.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(freq * 1.6, t); o.frequency.exponentialRampToValueAtTime(freq, t + .08);
+      go.gain.setValueAtTime(vol, t); go.gain.exponentialRampToValueAtTime(.0001, t + .12);
+      o.connect(go).connect(outNode(ac)); o.start(t); o.stop(t + .13);
+    } catch {}
+  }
+  function thudFinal() {
+    thud(240, .38);
+    try {
+      const ac = audio(), t = ac.currentTime + .07;
+      [196, 294, 392].forEach(f => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(.0001, t);
+        g.gain.exponentialRampToValueAtTime(.09, t + .015);
+        g.gain.exponentialRampToValueAtTime(.0001, t + 1.1);
+        o.connect(g).connect(outNode(ac)); o.start(t); o.stop(t + 1.15);
+      });
+    } catch {}
+  }
+
+  // ---- Son « Fun » : petits bips montants sur une gamme, final en fanfare
+  const PENTA = [523, 587, 659, 784, 880, 1047];
+  let funStep = 0;
+  function blip(freq, vol = 0.09, when = 0, len = .07, type = "square") {
+    try {
+      const ac = audio(), t = ac.currentTime + when;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq * .75, t); o.frequency.exponentialRampToValueAtTime(freq, t + .02);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+      o.connect(g).connect(outNode(ac)); o.start(t); o.stop(t + len + .01);
+    } catch {}
+  }
+  function funTick() { blip(PENTA[funStep++ % PENTA.length]); }
+  function funFinal() {
+    [784, 988, 1175, 1568].forEach((f, i) => blip(f, .1, i * .085, i === 3 ? .45 : .1, i === 3 ? "triangle" : "square"));
+  }
+
+  const SOUNDS = {
+    classic: { tick: () => peg(), final: finalPeg },
+    deep:    { tick: () => thud(), final: thudFinal },
+    fun:     { tick: funTick, final: funFinal }
+  };
+  let soundName = store.get("roue.sound", "classic");
+  if (!SOUNDS[soundName]) soundName = "classic";
+  const sfx = () => SOUNDS[soundName];
+
+  // ---------- Thème ----------
+  // trois couleurs de site : clair, gris foncé, sombre (les deux dernières = mode sombre, roue à jante blanche)
+  function setSiteMode(mode) {
+    const root = document.documentElement;
+    root.dataset.theme = mode === "light" ? "light" : "dark";
+    if (mode === "grey") root.dataset.shade = "grey"; else delete root.dataset.shade;
+    document.querySelectorAll("#siteModes button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+    drawFrame(); drawWheel();
+  }
+  document.querySelectorAll("#siteModes button").forEach(b => b.addEventListener("click", () => setSiteMode(b.dataset.mode)));
+
+  // ---------- Mode présentation ----------
+  const isFocus = () => document.documentElement.classList.contains("focus-mode");
+  function setFocus(on) {
+    document.documentElement.classList.toggle("focus-mode", on);
+    const b = document.getElementById("focusBtn");
+    const label = on ? t("focusExit") : t("focusEnter");
+    b.setAttribute("aria-label", label); b.title = label;
+    b.setAttribute("aria-pressed", on);
+  }
+  // vrai plein écran avec le mode présentation (le navigateur peut refuser : on garde alors le mode présentation seul)
+  let fsByFocus = false;
+  document.getElementById("focusBtn").addEventListener("click", () => {
+    document.getElementById("settingsPop").classList.remove("open");
+    document.getElementById("gear").setAttribute("aria-expanded", "false");
+    document.getElementById("funPop").classList.remove("open");
+    document.getElementById("funBtn").setAttribute("aria-expanded", "false");
+    document.getElementById("modesPop").classList.remove("open");
+    document.getElementById("modesBtn").setAttribute("aria-expanded", "false");
+    const on = !isFocus();
+    setFocus(on);
+    const el = document.documentElement;
+    if (on) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req && !document.fullscreenElement) {
+        try { const pr = req.call(el); if (pr && pr.catch) pr.catch(() => {}); } catch {}
+      }
+    } else if (document.fullscreenElement) {
+      fsByFocus = false;
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    }
+  });
+  // si on quitte le plein écran (touche Échap du navigateur), on quitte aussi le mode présentation
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) { fsByFocus = isFocus(); return; }
+    if (fsByFocus && isFocus()) setFocus(false);
+    fsByFocus = false;
+  });
+
+  // ---------- Fond vert ----------
+  const isGreen = () => document.documentElement.classList.contains("green-screen");
+  function setGreen(on) {
+    document.documentElement.classList.toggle("green-screen", on);
+    const b = document.getElementById("greenBtn");
+    const label = on ? t("greenOff") : t("greenOn");
+    b.setAttribute("aria-label", label); b.title = label; b.setAttribute("aria-pressed", on);
+  }
+  document.getElementById("greenBtn").addEventListener("click", () => setGreen(!isGreen()));
+
+  // ---------- Tambour et applaudissements (synthétisés) ----------
+  const drumsEl = $("drums"), voiceEl = $("voice");
+  drumsEl.checked = false; voiceEl.checked = false;   // désactivés à chaque chargement
+  let roll = null, longNoise = null;
+  function getLongNoise(ac) {
+    if (!longNoise) {
+      longNoise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+      const d = longNoise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return longNoise;
+  }
+  // un coup de caisse claire : bruit filtré + petit « corps » de fût
+  function snare(ac, when, vol, dest) {
+    const src = ac.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = .9 + Math.random() * .2;
+    const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2600; bp.Q.value = .7;
+    const g = ac.createGain(); g.gain.setValueAtTime(vol, when); g.gain.exponentialRampToValueAtTime(.0001, when + .06);
+    src.connect(bp).connect(g).connect(dest); src.start(when);
+    const o = ac.createOscillator(), go = ac.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(210, when); o.frequency.exponentialRampToValueAtTime(150, when + .04);
+    go.gain.setValueAtTime(vol * .35, when); go.gain.exponentialRampToValueAtTime(.0001, when + .05);
+    o.connect(go).connect(dest); o.start(when); o.stop(when + .06);
+  }
+  // roulement qui monte en puissance pendant la durée du spin
+  function startRoll(secs) {
+    stopRoll();
+    try {
+      const ac = audio(), master = ac.createGain(), now = ac.currentTime;
+      master.gain.setValueAtTime(.15, now);
+      master.gain.linearRampToValueAtTime(1, now + Math.max(.6, secs));
+      master.connect(outNode(ac));
+      let next = now + .03, k = 0;
+      const timer = setInterval(() => {
+        while (next < ac.currentTime + .12) {
+          snare(ac, next, (k++ % 2 ? .15 : .2) * (.85 + Math.random() * .3), master);
+          next += .036 + Math.random() * .008;
+        }
+      }, 25);
+      roll = { ac, master, timer };
+    } catch {}
+  }
+  function stopRoll() {
+    if (!roll) return;
+    const { ac, master, timer } = roll; roll = null;
+    clearInterval(timer);
+    const t = ac.currentTime;
+    master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t);
+    master.gain.linearRampToValueAtTime(0, t + .08);
+    setTimeout(() => master.disconnect(), 400);
+  }
+  // coup final : cymbale + grosse caisse
+  function crash(ac, when) {
+    const src = ac.createBufferSource(); src.buffer = getLongNoise(ac);
+    const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 4500;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(.0001, when); g.gain.exponentialRampToValueAtTime(.32, when + .006); g.gain.exponentialRampToValueAtTime(.0001, when + 1.8);
+    src.connect(hp).connect(g).connect(outNode(ac)); src.start(when); src.stop(when + 1.9);
+    const o = ac.createOscillator(), go = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(120, when); o.frequency.exponentialRampToValueAtTime(45, when + .25);
+    go.gain.setValueAtTime(.6, when); go.gain.exponentialRampToValueAtTime(.0001, when + .4);
+    o.connect(go).connect(outNode(ac)); o.start(when); o.stop(when + .42);
+  }
+  // applaudissements : rumeur de foule + une centaine de claquements de mains
+  function applause(ac, when) {
+    const DUR = 3.2, FADE = 1.4;
+    const bed = ac.createBufferSource(); bed.buffer = getLongNoise(ac); bed.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1500; bp.Q.value = .5;
+    const bg = ac.createGain();
+    bg.gain.setValueAtTime(.0001, when); bg.gain.linearRampToValueAtTime(.045, when + .35);
+    bg.gain.setValueAtTime(.045, when + DUR - FADE); bg.gain.linearRampToValueAtTime(.0001, when + DUR);
+    bed.connect(bp).connect(bg).connect(outNode(ac)); bed.start(when); bed.stop(when + DUR + .05);
+    for (let i = 0; i < 120; i++) {
+      const dt = Math.pow(Math.random(), 1.3) * DUR;                     // plus dense au début
+      const env = Math.min(1, dt / .3, Math.max(0, (DUR - dt) / FADE));
+      const src = ac.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = 1.2 + Math.random() * .8;
+      const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 900 + Math.random() * 1800; f.Q.value = 1.4;
+      const g = ac.createGain(); g.gain.value = (.06 + Math.random() * .1) * env;
+      src.connect(f).connect(g).connect(outNode(ac)); src.start(when + dt);
+    }
+  }
+  function cheer() {
+    stopRoll();
+    try { const ac = audio(), t = ac.currentTime + .02; crash(ac, t); applause(ac, t + .1); } catch {}
+  }
+  drumsEl.addEventListener("change", () => {
+    if (!drumsEl.checked || spinning) return;
+    startRoll(1); setTimeout(() => { if (!spinning) cheer(); else stopRoll(); }, 1100);   // petit aperçu
+  });
+
+  // ---------- Annonce vocale ----------
+  const SPEECH_LANG = { fr: "fr-FR", en: "en-GB", es: "es-ES", it: "it-IT", zh: "zh-CN", ja: "ja-JP", ar: "ar-SA" };
+  const canSpeak = "speechSynthesis" in window;
+  if (canSpeak) speechSynthesis.getVoices();   // lance le chargement des voix
+  function speak(txt, delay = 250) {
+    if (!canSpeak || volume === 0) return;
+    // les emoji ne sont pas lus (sinon la voix dit « part de pizza »…)
+    const clean = String(txt).replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}]/gu, "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean);
+    const code = SPEECH_LANG[lang] || "fr-FR";
+    u.lang = code; u.volume = volume;
+    const voices = speechSynthesis.getVoices(), norm = v => v.lang.replace("_", "-").toLowerCase();
+    const v = voices.find(v => norm(v) === code.toLowerCase()) || voices.find(v => norm(v).startsWith(code.slice(0, 2)));
+    if (v) u.voice = v;
+    setTimeout(() => speechSynthesis.speak(u), delay);
+  }
+  voiceEl.addEventListener("change", () => { if (voiceEl.checked) speak(t("voice"), 0); });
+
+  // ---------- Tuiles des thèmes ----------
+  function themePreview(key) {
+    const th = THEMES[key], prev = wheelTheme;
+    wheelTheme = key;
+    const segs = Array.from({ length: 6 }, (_, i) => hsl(colorFor(i, 6)));
+    wheelTheme = prev;
+    const rim = th.rim ? th.rim[1] : "#1c1b29";
+    const stops = segs.map((c, i) => `${c} ${i * 60}deg ${(i + 1) * 60}deg`).join(", ");
+    return { background: `conic-gradient(${stops})`, boxShadow: `inset 0 0 0 4px ${rim}, 0 0 0 2px ${th.ring[1]}` };
+  }
+  Object.keys(THEMES).forEach(key => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.wtheme = key;
+    b.setAttribute("aria-pressed", key === wheelTheme);
+    const pv = document.createElement("span"); pv.className = "wt-prev";
+    Object.assign(pv.style, themePreview(key));
+    const lb = document.createElement("small"); lb.dataset.i18n = THEMES[key].label; lb.textContent = t(THEMES[key].label);
+    b.append(pv, lb);
+    b.onclick = () => {
+      wheelTheme = key;
+      document.querySelectorAll("#wthemes button").forEach(x => x.setAttribute("aria-pressed", x.dataset.wtheme === key));
+      drawFrame(); render();
+    };
+    $("wthemes").append(b);
+  });
+
+  // ---------- Emoji ----------
+  const EMOJIS = ["🎉", "🎁", "🏆", "⭐", "🔥", "💎", "🍀", "🎲",
+                  "🎯", "👑", "💰", "🚀", "❤️", "💜", "💚", "💩",
+                  "🍕", "🍔", "🍟", "🌮", "🍣", "🍩", "🍦", "🍿",
+                  "☕", "🍺", "🍷", "🥂", "⚽", "🏀", "🎮", "🎬",
+                  "🎵", "🎤", "📚", "✈️", "🏖️", "🚗", "🐶", "🐱",
+                  "🦄", "🐸", "🌈", "☀️", "😀", "😂", "😎", "😱"];
+  const emojiPop = $("emojiPop"), emojiBtn = $("emojiBtn");
+  let emojiTarget = null;
+  // l'emoji va dans le champ où l'on écrivait (nouvelle case ou nom d'une case existante)
+  const isTextField = el => el && el.matches && el.matches("#newItem, .list input[type=text]");
+  EMOJIS.forEach(em => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = em;
+    b.addEventListener("pointerdown", e => e.preventDefault());   // garde le curseur dans le champ
+    b.onclick = () => { insertEmoji(em); closeEmojiPop(); };
+    emojiPop.append(b);
+  });
+  function insertEmoji(em) {
+    const el = emojiTarget && emojiTarget.isConnected ? emojiTarget : $("newItem");
+    if (spinning || el.value.length + em.length > 40) return;
+    const a = el.selectionStart ?? el.value.length, z = el.selectionEnd ?? el.value.length;
+    el.focus();
+    el.setRangeText(em, a, z, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function openEmojiPop() {
+    emojiTarget = isTextField(document.activeElement) ? document.activeElement : $("newItem");
+    emojiPop.classList.add("open");
+    emojiBtn.setAttribute("aria-expanded", "true");
+    const r = emojiBtn.getBoundingClientRect(), w = emojiPop.offsetWidth, h = emojiPop.offsetHeight;
+    let left = document.documentElement.dir === "rtl" ? r.left : r.right - w;
+    left = Math.max(8, Math.min(left, innerWidth - w - 8));
+    let top = r.bottom + 8;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    emojiPop.style.left = left + "px"; emojiPop.style.top = top + "px";
+  }
+  function closeEmojiPop() { emojiPop.classList.remove("open"); emojiBtn.setAttribute("aria-expanded", "false"); }
+  emojiBtn.addEventListener("pointerdown", e => e.preventDefault());   // ne fait pas perdre le focus au champ
+  emojiBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    if (spinning) return;
+    emojiPop.classList.contains("open") ? closeEmojiPop() : openEmojiPop();
+  });
+  emojiPop.addEventListener("click", e => e.stopPropagation());
+  document.addEventListener("click", () => { if (emojiPop.classList.contains("open")) closeEmojiPop(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeEmojiPop(); });
+  window.addEventListener("resize", closeEmojiPop);
+  document.addEventListener("scroll", e => { if (!emojiPop.contains(e.target)) closeEmojiPop(); }, true);
+
+  // ---------- Volume ----------
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(1, v));
+    if (volume > 0) lastVolume = volume;
+    if (outGain) outGain.gain.setTargetAtTime(volume * volume, outGain.context.currentTime, .02);
+    $("volume").value = Math.round(volume * 100);
+    $("volOut").textContent = Math.round(volume * 100) + " %";
+    const m = volume === 0;
+    document.querySelectorAll(".vol-toggle").forEach(b => {
+      b.classList.toggle("muted", m);
+      b.setAttribute("aria-label", t(m ? "unmute" : "mute")); b.title = t(m ? "unmute" : "mute");
+    });
+    if (m && canSpeak) speechSynthesis.cancel();
+  }
+  $("volume").addEventListener("input", e => setVolume(e.target.value / 100));
+  $("volume").addEventListener("change", () => { if (volume > 0) sfx().tick(); });   // petit aperçu
+  document.querySelectorAll(".vol-toggle").forEach(b => b.addEventListener("click", () => {
+    setVolume(volume > 0 ? 0 : (lastVolume || 1));
+    if (volume > 0) sfx().tick();
+  }));
+
+  // ---------- Titre de la roue ----------
+  const titleEl = $("wheelTitle");
+  const syncTitle = () => document.documentElement.classList.toggle("has-title", !!titleEl.value.trim());
+  syncTitle();   // vide à chaque chargement, sauf si un lien partagé a fourni un titre
+  titleEl.addEventListener("input", syncTitle);
+  titleEl.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); titleEl.blur(); } });
+  titleEl.addEventListener("blur", () => { titleEl.value = titleEl.value.trim(); syncTitle(); });
+
+  // ---------- Compte à rebours ----------
+  const countdownOpt = $("countdownOpt");
+  countdownOpt.checked = false;
+  let cdTimers = [];
+  function cdBeep(f, len = .12, vol = .18) {
+    try {
+      const ac = audio(), tt = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, tt); g.gain.exponentialRampToValueAtTime(vol, tt + .01); g.gain.exponentialRampToValueAtTime(.0001, tt + len);
+      o.connect(g).connect(outNode(ac)); o.start(tt); o.stop(tt + len + .02);
+    } catch {}
+  }
+  function showCount(txt) {
+    const el = $("countdown");
+    el.textContent = txt;
+    el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  }
+  function runCountdown() {
+    spinning = true; render();
+    [3, 2, 1].forEach((nb, i) => cdTimers.push(setTimeout(() => { showCount(nb); cdBeep(660); }, i * 800)));
+    cdTimers.push(setTimeout(() => {
+      cdTimers = []; brakeNow = null;
+      $("countdown").classList.remove("show");
+      cdBeep(1320, .28, .2);
+      launch();
+    }, 2400));
+    brakeNow = cancelCountdown;   // STOP pendant le compte à rebours : on annule
+  }
+  function cancelCountdown() {
+    cdTimers.forEach(clearTimeout); cdTimers = [];
+    $("countdown").classList.remove("show");
+    brakeNow = null; spinning = false; render();
+  }
+
+  // ---------- Case gagnante mise en valeur ----------
+  let landing = false;
+  function setHighlight(idx) {
+    hl = { idx, t0: performance.now() };
+    (function loop() {
+      if (!hl) return;
+      drawWheel();
+      if (performance.now() - hl.t0 < 1700) requestAnimationFrame(loop);
+    })();
+  }
+  function clearHighlight() { if (hl) { hl = null; drawWheel(); } }
+  // la roue est arrêtée : on fête la case gagnante un court instant avant d'afficher le résultat
+  function land(idx, instant) {
+    if (!items.length || items[idx] === undefined) { finish(idx); return; }
+    if (drumsEl.checked && !elimRun) cheer(); else stopRoll();
+    setHighlight(idx);
+    if (instant) { finish(idx); return; }
+    landing = true; render();
+    setTimeout(() => { landing = false; finish(idx); }, 850);
+  }
+
+  // ---------- Lancer la roue à la main ----------
+  const wrapEl = $("wrap");
+  let drag = null;
+  const wheelCenter = () => { const r = frame.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, rad: r.width / 2 }; };
+  const angleAt = (e, c) => Math.atan2(e.clientY - c.y, e.clientX - c.x);
+  wrapEl.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.target.closest(".hub")) return;
+    if (spinning || elimRun || !items.length || $("modal").classList.contains("open")) return;
+    const c = wheelCenter();
+    if (Math.hypot(e.clientX - c.x, e.clientY - c.y) > c.rad) return;   // seulement sur le disque
+    e.preventDefault();
+    closeColorPop(); closeEmojiPop(); clearHighlight();
+    drag = { id: e.pointerId, c, last: angleAt(e, c), samples: [{ t: performance.now(), rot: rotation }] };
+    wrapEl.setPointerCapture(e.pointerId);
+    wrapEl.classList.add("grabbing");
+  });
+  wrapEl.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const ang = angleAt(e, drag.c);
+    let d = ang - drag.last;
+    if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU;
+    drag.last = ang;
+    const before = indexAt(rotation);
+    rotation += d; applyRotation();
+    if (items.length > 1 && indexAt(rotation) !== before) { sfx().tick(); kickPointer(); }
+    const now = performance.now();
+    drag.samples.push({ t: now, rot: rotation });
+    while (drag.samples.length > 2 && now - drag.samples[0].t > 100) drag.samples.shift();
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const now = performance.now(), sm = drag.samples;
+    drag = null; wrapEl.classList.remove("grabbing");
+    const first = sm[0], last = sm[sm.length - 1];
+    // vitesse au lâcher (rad/ms), mesurée sur les ~100 dernières ms
+    const v = (now - last.t > 80 || last.t === first.t) ? 0 : (last.rot - first.rot) / (last.t - first.t);
+    if (Math.abs(v) < 0.004) return;   // simple glissement : pas de tirage
+    // plus le geste est rapide, plus la roue tourne longtemps (la vitesse de départ suit celle de la main)
+    const T = Math.min(14000, Math.max(2500, 1500 + Math.abs(v) * 200000));
+    const D = Math.abs(v) * T / 4;
+    startSpin({ dir: Math.sign(v), secs: T / 1000, turns: Math.max(1, Math.floor(D / TAU)) });
+  }
+  wrapEl.addEventListener("pointerup", endDrag);
+  wrapEl.addEventListener("pointercancel", e => { if (drag && e.pointerId === drag.id) { drag = null; wrapEl.classList.remove("grabbing"); } });
+
+  // ---------- Roue mystère ----------
+  const mysteryEl = $("mystery");
+  mysteryEl.checked = false;   // désactivée à chaque chargement
+  mysteryEl.addEventListener("change", () => { slots = null; drawWheel(); });
+
+  // ---------- Mode élimination ----------
+  function updateElimUI() {
+    $("elimBanner").hidden = !elimRun;
+    if (elimRun) $("elimText").textContent = t("elimBanner", items.length);
+    $("elimStart").disabled = !!elimRun || spinning || items.length < 2;
+    $("elimNeed").style.display = items.length < 2 ? "" : "none";
+  }
+  function startElimination() {
+    if (elimRun || spinning || items.length < 2 || $("modal").classList.contains("open")) return;
+    openPop(null);
+    audio(); clearHighlight();
+    if (canSpeak) speechSynthesis.cancel();
+    elimRun = { stop: false, timer: 0 };
+    render();
+    elimRound();
+  }
+  function elimRound() {
+    if (!elimRun) return;
+    if (elimRun.stop) { endElimination(); return; }
+    if (items.length <= 1) { elimFinal(); return; }
+    clearHighlight();
+    launch();   // pas de compte à rebours entre les tours
+  }
+  function endElimination() {
+    if (!elimRun) return;
+    clearTimeout(elimRun.timer);
+    elimRun = null;
+    render();
+  }
+  // il ne reste qu'une case : c'est le vainqueur
+  function elimFinal() {
+    endElimination();
+    const name = items[0], col = colorOf(0);
+    $("resultLabel").textContent = t("winner");
+    $("winner").textContent = name;
+    document.querySelector(".card").style.setProperty("--winner", hsl(col));
+    $("note").style.display = "none";
+    pendingRemoval = null;
+    drawLog.push({ name, color: hsl(col), time: new Date() }); renderHistory();
+    setHighlight(0);
+    if (drumsEl.checked) cheer();
+    $("modal").classList.add("open");
+    if (document.activeElement) document.activeElement.blur();
+    document.querySelector(".card").focus({ preventScroll: true });
+    confetti(hsl(col));
+    if (voiceEl.checked) speak(name, 300);
+  }
+  $("elimStart").addEventListener("click", startElimination);
+  $("elimStop").addEventListener("click", () => pressStop());
+
+  // ---------- Raccourcis clavier ----------
+  // S = STOP, F = mode présentation, M = couper / remettre le son (Espace et Échap sont gérés ailleurs)
+  document.addEventListener("keydown", e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return;
+    const el = e.target;
+    if (el.closest && el.closest("input, textarea, select, [contenteditable]")) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") { e.preventDefault(); pressStop(); }
+    else if (k === "f") { e.preventDefault(); $("focusBtn").click(); }
+    else if (k === "m") { e.preventDefault(); setVolume(volume > 0 ? 0 : (lastVolume || 1)); }
+  });
+
+  // ---------- Historique des tirages ----------
+  let drawLog = [];   // { name, color, time } — vidé à chaque chargement
+  function renderHistory() {
+    const ol = $("historyList");
+    $("historyCount").textContent = drawLog.length;
+    $("historyEmpty").style.display = drawLog.length ? "none" : "";
+    $("historyClear").parentElement.style.display = drawLog.length ? "" : "none";
+    ol.style.display = drawLog.length ? "" : "none";
+    ol.innerHTML = "";
+    const fmt = new Intl.DateTimeFormat(document.documentElement.lang || lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    for (let k = drawLog.length - 1; k >= 0; k--) {
+      const h = drawLog[k], li = document.createElement("li");
+      const num = document.createElement("span"); num.className = "h-num"; num.textContent = "#" + (k + 1);
+      const dot = document.createElement("span"); dot.className = "h-dot"; dot.style.background = h.color;
+      const nm = document.createElement("span"); nm.className = "h-name"; nm.textContent = h.name; nm.title = h.name;
+      const tm = document.createElement("span"); tm.className = "h-time"; tm.textContent = fmt.format(h.time);
+      li.append(num, dot, nm, tm);
+      ol.append(li);
+    }
+    renderStats();
+  }
+  $("historyClear").onclick = () => { drawLog = []; renderHistory(); };
+  // historique et statistiques restent repliés tant qu'on ne clique pas dessus
+  document.querySelectorAll(".disclosure").forEach(btn => {
+    btn.onclick = () => {
+      const open = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", open);
+      $(btn.getAttribute("aria-controls")).hidden = !open;
+    };
+  });
+  function renderStats() {
+    const list = $("statsList"), total = drawLog.length;
+    $("statsEmpty").style.display = total ? "none" : "";
+    list.style.display = total ? "" : "none";
+    list.innerHTML = "";
+    const map = new Map();
+    drawLog.forEach(h => { const e = map.get(h.name) || { n: 0 }; e.n++; e.color = h.color; map.set(h.name, e); });
+    const rows = [...map.entries()].sort((x, y) => y[1].n - x[1].n || x[0].localeCompare(y[0]));
+    const max = rows.length ? rows[0][1].n : 1;
+    rows.forEach(([name, e]) => {
+      const row = document.createElement("div"); row.className = "stat-row";
+      const nm = document.createElement("span"); nm.className = "stat-name"; nm.textContent = name; nm.title = name;
+      const nb = document.createElement("span"); nb.className = "stat-num"; nb.textContent = `${e.n} · ${Math.round((e.n / total) * 100)} %`;
+      const bar = document.createElement("span"); bar.className = "stat-bar";
+      const fill = document.createElement("i"); fill.style.width = (e.n / max) * 100 + "%"; fill.style.background = e.color;
+      bar.append(fill); row.append(nm, nb, bar); list.append(row);
+    });
+  }
+
+  // ---------- Coller une liste ----------
+  const pasteModal = $("pasteModal"), pasteText = $("pasteText");
+  // une case par ligne ; sur une seule ligne, on coupe aux virgules / points-virgules / tabulations
+  function parseList(txt) {
+    const lines = txt.split(/\r?\n/);
+    const parts = lines.filter(l => l.trim()).length > 1 ? lines : txt.split(/[,;\t\u060C\uFF0C\u3001\uFF1B]/);
+    return parts
+      .map(v => v.replace(/^\s*(?:[-*•·–—]|\d{1,3}[.)])\s+/, "").trim().slice(0, 40))   // retire puces et numéros « 1. »
+      .filter(Boolean);
+  }
+  function updatePasteCount() {
+    const n = parseList(pasteText.value).length;
+    $("pasteCount").textContent = n === 0 ? t("pasteNone") : n === 1 ? t("pasteOne") : t("pasteMany", n);
+    $("pasteAdd").disabled = $("pasteReplace").disabled = n === 0;
+  }
+  function openPaste() {
+    if (spinning) return;
+    pasteText.value = "";
+    updatePasteCount();
+    pasteModal.classList.add("open");
+    setTimeout(() => pasteText.focus(), 30);
+  }
+  function closePaste() { pasteModal.classList.remove("open"); }
+  function applyPaste(replace) {
+    const list = parseList(pasteText.value);
+    if (!list.length || spinning) return;
+    if (replace) { items = []; colors = []; drawn = []; drawnColors = []; prankQueue = []; }
+    list.forEach(v => { items.push(v); colors.push(null); });
+    closePaste(); save(); render();
+  }
+  pasteText.addEventListener("input", updatePasteCount);
+  pasteText.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); applyPaste(false); }   // ⌘/Ctrl + Entrée = Ajouter
+  });
+  $("pasteBtn").onclick = openPaste;
+  $("pasteCancel").onclick = closePaste;
+  $("pasteAdd").onclick = () => applyPaste(false);
+  $("pasteReplace").onclick = () => applyPaste(true);
+  pasteModal.addEventListener("click", e => { if (e.target === pasteModal) closePaste(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && pasteModal.classList.contains("open")) { e.preventDefault(); closePaste(); }
+  });
+
+  // ---------- Copier le lien ----------
+  function shareLink() {
+    const data = { i: items, s: +speed.value, e: elim.checked ? 1 : 0 };
+    if (colors.some(Boolean)) data.c = colors;
+    const ti = $("wheelTitle").value.trim();
+    if (ti) data.t = ti;
+    return location.href.split("#")[0] + "#r=" + b64enc(JSON.stringify(data));
+  }
+  async function copyText(txt) {
+    try { await navigator.clipboard.writeText(txt); return true; } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.append(ta); ta.select();
+      const ok = document.execCommand("copy"); ta.remove(); return ok;
+    } catch { return false; }
+  }
+  let shareTimer = 0;
+  $("shareBtn").onclick = async () => {
+    if (spinning || !items.length) return;
+    const url = shareLink(), btn = $("shareBtn"), label = $("shareLabel");
+    if (await copyText(url)) {
+      label.textContent = "✓ " + t("shareDone"); btn.classList.add("copied");
+      clearTimeout(shareTimer);
+      shareTimer = setTimeout(() => { label.textContent = t("share"); btn.classList.remove("copied"); }, 2000);
+    } else {
+      window.prompt(t("shareFail"), url);
+    }
+  };
+
+  window.addEventListener("hashchange", () => {
+    if (spinning || !/^#r=/.test(location.hash)) return;
+    closeModal(); closePaste(); closeColorPop();
+    prankQueue = [];
+    if (loadFromHash()) render();
+  });
+
+  function refreshExtras() {
+    renderHistory();
+    setVolume(volume);
+    pasteText.placeholder = [1, 2, 3].map(caseName).join("\n") + "\n…";
+    updatePasteCount();
+    clearTimeout(shareTimer); $("shareBtn").classList.remove("copied");
+  }
+
+  // ---------- Changement de langue ----------
+  function applyLang() {
+    document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";   // l'arabe se lit de droite à gauche
+    document.title = t("title");
+    document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+    document.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = t(el.dataset.i18nTitle); });
+    document.querySelectorAll("[data-i18n-aria]").forEach(el => {
+      el.setAttribute("aria-label", t(el.dataset.i18nAria));
+      if (el.hasAttribute("title")) el.title = t(el.dataset.i18nAria);
+    });
+    $("speedMax").textContent = "60 " + t("unit");
+    document.querySelectorAll("#langs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+    setFocus(isFocus());
+    setGreen(isGreen());
+    showSpeed();
+    refreshExtras();
+  }
+  function setLang(l) {
+    if (!I18N[l] || l === lang) return;
+    lang = l;
+    // les cases « Case N » prennent le mot de la nouvelle langue ; les noms perso ne bougent pas
+    const tr = v => { const n = caseNum(v); return n === null ? v : caseName(n); };
+    items = items.map(tr); drawn = drawn.map(tr); prankQueue = prankQueue.map(tr);
+    if (pendingRemoval === null && $("modal").classList.contains("open")) $("winner").textContent = tr($("winner").textContent);
+    applyLang(); save(); render();
+  }
+  document.querySelectorAll("#langs button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+  applyLang();
+
+  // ---------- Curseurs personnalisés (uniquement sur ce site) ----------
+  const CURSORS = {
+    gold: { hot: [4, 3], svg: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><defs><linearGradient id="curg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#f3c440"/><stop offset="1" stop-color="#c8901f"/></linearGradient></defs><path d="M4 3 L4 25 L9.6 19.8 L13.4 28.2 L17.4 26.4 L13.6 18.2 L21.4 18.2 Z" fill="url(#curg)" stroke="#1c1b29" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="9" r="1.3" fill="#fff" opacity=".85"/></svg>' },
+    wand: { hot: [8, 8], svg: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M11 11 L28 28" stroke="#1c1b29" stroke-width="5" stroke-linecap="round"/><path d="M11 11 L28 28" stroke="#4a4763" stroke-width="2.6" stroke-linecap="round"/><path d="M23 23 L28 28" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><polygon points="8,1 9.76,5.57 14.66,5.84 10.85,8.93 12.11,13.66 8,11 3.89,13.66 5.15,8.93 1.34,5.84 6.24,5.57" fill="#f6cd4c" stroke="#1c1b29" stroke-width="1.5" stroke-linejoin="round"/><circle cx="17" cy="4" r="1.2" fill="#f6cd4c" stroke="#1c1b29" stroke-width=".6"/><circle cx="3.5" cy="17" r="1" fill="#ff6b76" stroke="#1c1b29" stroke-width=".6"/><circle cx="16" cy="11" r=".8" fill="#fff" stroke="#1c1b29" stroke-width=".5"/></svg>' },
+    paw: { hot: [6, 6], svg: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M11.5 11.5 L29 29" stroke="#1c1b29" stroke-width="8.6" stroke-linecap="round"/><path d="M11.5 11.5 L29 29" stroke="#4a4763" stroke-width="5.6" stroke-linecap="round"/><path d="M23 23 L26 26 M25.5 20.5 L27.5 22.5 M20.5 25.5 L22.5 27.5" stroke="#2e2c40" stroke-width="1.2" stroke-linecap="round"/><path d="M11.5 11.5 L17.5 17.5" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/><g fill="#fff" stroke="#1c1b29" stroke-width="1.4"><circle cx="4.6" cy="10.9" r="2.3"/><circle cx="5.6" cy="7.8" r="2.3"/><circle cx="7.8" cy="5.6" r="2.3"/><circle cx="10.9" cy="4.6" r="2.3"/><circle cx="11.6" cy="11.6" r="5.2"/></g><g fill="#ff8fa3"><circle cx="4.6" cy="10.9" r="1.1"/><circle cx="5.6" cy="7.8" r="1.1"/><circle cx="7.8" cy="5.6" r="1.1"/><circle cx="10.9" cy="4.6" r="1.1"/><path d="M9.6 10.4 C9.6 8.9 12.2 8.6 13.1 9.9 C14.4 10.8 14.1 13.4 12.6 13.4 C11.6 13.4 11.3 12.6 10.6 12.3 C9.9 12 9.6 11.4 9.6 10.4 Z"/></g></svg>' }
+  };
+  const DEFAULT_ARROW = '<svg viewBox="0 0 32 32"><path d="M6 4 L6 24 L11 19.5 L14.5 27 L18 25.5 L14.6 18 L21.5 18 Z" fill="#fff" stroke="#1c1b29" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  function setCursor(name) {
+    const c = CURSORS[name], root = document.documentElement;
+    if (c) {
+      root.style.setProperty("--cur", `url("data:image/svg+xml,${encodeURIComponent(c.svg)}") ${c.hot[0]} ${c.hot[1]}, auto`);
+      root.classList.add("custom-cursor");
+    } else {
+      root.classList.remove("custom-cursor");
+      root.style.removeProperty("--cur");
+    }
+    document.querySelectorAll("#cursors button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cursor === (c ? name : "default")));
+  }
+  document.querySelectorAll("#cursors button").forEach(b => {
+    const prev = b.querySelector(".cur-prev");
+    // aperçu : l'id du dégradé est renommé pour ne pas entrer en conflit avec le curseur réel
+    prev.innerHTML = b.dataset.cursor === "default" ? DEFAULT_ARROW : CURSORS[b.dataset.cursor].svg.replace(/curg/g, "curgp");
+    b.addEventListener("click", () => setCursor(b.dataset.cursor));
+  });
+  setCursor("default");   // curseur normal à chaque chargement
+
+  const kickPointer = () => { pointer.classList.remove("tick"); void pointer.offsetWidth; pointer.classList.add("tick"); };
+
+  // ---------- Tirage ----------
+  const TAU = Math.PI * 2;
+  const indexAt = rot => {
+    const n = items.length, a = TAU / n;
+    const local = ((-rot % TAU) + TAU) % TAU;
+    return order()[Math.floor(local / a) % n];
+  };
+
+  let lastClose = 0;
+  // Un tirage ne part QUE d'un vrai clic sur « Tourner » (ou le bouton central)
+  function spin(e) {
+    if (!e || !e.isTrusted || e.detail === 0) return;          // clic souris réel uniquement (la barre d'espace a son propre raccourci)
+    startSpin();
+  }
+
+  // Barre d'espace : tourne la roue (ou ferme le résultat s'il est affiché).
+  // Une seule fois par appui : maintenir la touche ne relance pas en boucle.
+  document.addEventListener("keydown", e => {
+    if (e.code !== "Space" && e.key !== " ") return;
+    if (!e.isTrusted || e.repeat) { if (e.repeat) e.preventDefault(); return; }
+    const el = e.target;
+    const typing = el.closest && el.closest("input, textarea, select, [contenteditable]");
+    const otherButton = el.closest && el.closest("button, label") && el.id !== "spin" && el.id !== "hub";
+    if (typing || otherButton) return;                        // on laisse l'espace faire son travail normal
+    if ($("confirmModal").classList.contains("open") || colorPop.classList.contains("open") || pasteModal.classList.contains("open") || emojiPop.classList.contains("open")) return;
+    if ($("settingsPop").classList.contains("open") || $("funPop").classList.contains("open") || $("modesPop").classList.contains("open")) return;
+    e.preventDefault();                                       // pas de défilement de la page
+    if ($("modal").classList.contains("open")) { closeModal(); return; }
+    startSpin();
+  });
+
+  // fling = lancer à la main : { dir: ±1, secs, turns }
+  function startSpin(fling) {
+    if (spinning || !items.length || elimRun) return;
+    if ($("modal").classList.contains("open")) return;          // résultat encore affiché
+    if (performance.now() - lastClose < 300) return;            // anti double-déclenchement
+    closeColorPop(); closeEmojiPop(); clearHighlight();
+    if (canSpeak) speechSynthesis.cancel();
+    audio();
+    if (!fling && countdownOpt.checked) { runCountdown(); return; }
+    launch(fling);
+  }
+
+  function launch(fling) {
+    spinning = true; render();
+    if (isMystery()) { shuffleSlots(); drawWheel(); }   // nouvel ordre secret à chaque lancer
+    const n = items.length, a = TAU / n;
+    const k = nextIndex();
+    const r = 0.15 + Math.random() * 0.7;
+    const desired = ((TAU - (slotOf(k) + r) * a) % TAU + TAU) % TAU;
+    const cur = ((rotation % TAU) + TAU) % TAU;
+    const secs = fling ? fling.secs : +speed.value;
+    const dir = fling ? fling.dir : 1;   // la main peut lancer la roue dans les deux sens
+    if (secs === 0) {
+      rotation = rotation + ((desired - cur + TAU) % TAU);
+      applyRotation(); sfx().final(); kickPointer();
+      land(indexAt(rotation), true);
+      return;
+    }
+    const turns = fling ? fling.turns : Math.round(3 + secs * 0.8 + Math.random() * 2);
+    const finalTarget = dir > 0
+      ? rotation + TAU * turns + ((desired - cur + TAU) % TAU)
+      : rotation - TAU * turns - ((cur - desired + TAU) % TAU);
+    // effet suspense (1 fois sur 3 environ) : la roue s'arrête d'abord juste avant la bonne case,
+    // sur la case précédente, marque une pause… puis avance doucement d'un cran
+    const suspense = $("suspense").checked && n > 1 && Math.random() < 0.35;
+    const target = !suspense ? finalTarget
+      : dir > 0 ? finalTarget - (1.12 - r) * a     // s'arrête d'abord sur la case d'après…
+                : finalTarget + (r + .12) * a;     // (même chose dans l'autre sens)
+    const PAUSE_MS = 650 + Math.random() * 450, CREEP_MS = 1100;
+    let phase = "main", phaseAt = 0, stopNow = false;
+    const from = rotation, dur = secs * 1000;
+    const t0 = performance.now();
+    let lastIdx = indexAt(rotation);
+    if (drumsEl.checked) startRoll(secs);
+    const ease = t => 1 - Math.pow(1 - t, 4);
+    const easeInOut = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+
+    // freinage d'urgence : on part de la vitesse actuelle et on décélère jusqu'à l'arrêt
+    let brakeAt = 0, brakeFrom = 0, brakeV = 0;
+    const BRAKE_MS = 900;
+    brakeNow = () => {
+      if (braking || stopNow) return;
+      if (phase !== "main") { stopNow = true; braking = true; render(); return; }   // pendant la pause / le dernier cran : arrêt immédiat
+      const now = performance.now();
+      const t = Math.min((now - t0) / dur, 1);
+      brakeV = (target - from) * 4 * Math.pow(1 - t, 3) / dur;   // rad / ms
+      brakeFrom = rotation; brakeAt = now; braking = true;
+      render();
+    };
+
+    function step(now) {
+      let done = false;
+      if (stopNow) {
+        done = true;
+      } else if (braking) {
+        const tau = Math.min(now - brakeAt, BRAKE_MS);
+        rotation = brakeFrom + brakeV * tau - brakeV * tau * tau / (2 * BRAKE_MS);
+        done = tau >= BRAKE_MS;
+      } else if (phase === "main") {
+        const t = Math.min((now - t0) / dur, 1);
+        rotation = from + (target - from) * ease(t);
+        if (t >= 1) { if (suspense) { phase = "pause"; phaseAt = now; } else done = true; }
+      } else if (phase === "pause") {
+        // petit frémissement, comme si la roue hésitait
+        rotation = target + Math.sin((now - phaseAt) / 45) * 0.004;
+        if (now - phaseAt >= PAUSE_MS) { phase = "creep"; phaseAt = now; }
+      } else {
+        const u = Math.min((now - phaseAt) / CREEP_MS, 1);
+        rotation = target + (finalTarget - target) * easeInOut(u);
+        done = u >= 1;
+      }
+      applyRotation();
+      const idx = indexAt(rotation);
+      if (idx !== lastIdx && !done) {
+        lastIdx = idx;
+        if (n > 1) { sfx().tick(); kickPointer(); }
+      }
+      if (!done) { requestAnimationFrame(step); return; }
+      const landed = indexAt(rotation);
+      // arrêt d'urgence en Mode Prank : si on n'est pas tombé sur la case prévue, elle reste en tête de l'ordre
+      if (braking && prankPicked && landed !== k) { prankQueue.unshift(prankPicked); savePrank(); }
+      braking = false; brakeNow = null; prankPicked = null;
+      sfx().final(); kickPointer(); land(landed, false);
+    }
+    requestAnimationFrame(step);
+  }
+
+  let braking = false, brakeNow = null, prankPicked = null;
+  function pressStop() {
+    if (elimRun) {
+      elimRun.stop = true;
+      if (!spinning) endElimination();   // entre deux tours : on s'arrête tout de suite
+    }
+    if (spinning && brakeNow) brakeNow();
+  }
+  $("stop").addEventListener("click", pressStop);
+
+  // ---------- Mode Prank ----------
+  const prankEl = $("prank");
+  let prankQueue = store.get("roue.prankQueue", []);
+  // toujours désactivé à l'ouverture de la page (l'ordre préparé, lui, est conservé)
+  prankEl.checked = false;
+  try { localStorage.removeItem("roue.prank"); } catch {}
+  const savePrank = () => { store.set("roue.prankQueue", prankQueue); };
+
+  // Case à faire sortir : la prochaine de l'ordre prank (si elle existe encore), sinon au hasard
+  function nextIndex() {
+    prankPicked = null;
+    if (prankEl.checked) {
+      while (prankQueue.length) {
+        const name = prankQueue.shift();
+        const i = items.indexOf(name);
+        if (i !== -1) { prankPicked = name; savePrank(); renderPrank(); return i; }
+      }
+      savePrank(); renderPrank();
+    }
+    return Math.floor(Math.random() * items.length);
+  }
+
+  function renderPrank() {
+    $("prankBox").classList.toggle("show", prankEl.checked);
+    const pool = $("prankPool"), queue = $("prankQueue");
+    pool.innerHTML = ""; queue.innerHTML = "";
+    items.forEach((name, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      const dot = document.createElement("i");
+      dot.style.background = hsl(colorOf(i));
+      b.append(dot, document.createTextNode(name));
+      b.onclick = () => { prankQueue.push(name); savePrank(); renderPrank(); };
+      pool.append(b);
+    });
+    prankQueue.forEach((name, j) => {
+      const li = document.createElement("li");
+      if (!items.includes(name)) li.className = "stale";
+      const sp = document.createElement("span"); sp.textContent = name;
+      const del = document.createElement("button");
+      del.className = "del"; del.type = "button"; del.textContent = "×";
+      del.setAttribute("aria-label", t("prankDel", name));
+      del.onclick = () => { prankQueue.splice(j, 1); savePrank(); renderPrank(); };
+      li.append(sp, del);
+      queue.append(li);
+    });
+    $("prankEmpty").style.display = prankQueue.length ? "none" : "";
+    $("prankClear").style.visibility = prankQueue.length ? "visible" : "hidden";
+  }
+  prankEl.addEventListener("change", () => { savePrank(); renderPrank(); });
+  $("prankClear").onclick = () => { prankQueue = []; savePrank(); renderPrank(); };
+
+  let pendingRemoval = null;
+  function finish(idx) {
+    spinning = false;
+    if (!items.length || items[idx] === undefined) { stopRoll(); render(); return; }   // sécurité : jamais de résultat vide
+    const name = items[idx];
+    if (voiceEl.checked) speak(name, 200);
+    const col = colorOf(idx);
+    const round = !!elimRun;   // tour du mode élimination : la case tirée est éliminée
+    $("resultLabel").textContent = t(round ? "eliminated" : "result");
+    $("winner").textContent = name;
+    document.querySelector(".card").style.setProperty("--winner", hsl(col));
+    $("note").style.display = !round && elim.checked ? "" : "none";
+    pendingRemoval = round || elim.checked ? idx : null;
+    if (!round) { drawLog.push({ name, color: hsl(col), time: new Date() }); renderHistory(); }
+    $("modal").classList.add("open");
+    if (document.activeElement) document.activeElement.blur();
+    document.querySelector(".card").focus({ preventScroll: true });
+    if (!round) confetti(hsl(col));
+    else elimRun.timer = setTimeout(closeModal, 1600);   // l'éliminé s'affiche un instant, puis on enchaîne
+    render();
+  }
+
+  function closeModal() {
+    if (!$("modal").classList.contains("open")) return;
+    $("modal").classList.remove("open");
+    lastClose = performance.now();
+    clearHighlight();
+    if (document.activeElement) document.activeElement.blur();
+    if (pendingRemoval !== null) {
+      drawn.push(items[pendingRemoval]); drawnColors.push(colors[pendingRemoval]);
+      items.splice(pendingRemoval, 1); colors.splice(pendingRemoval, 1);
+      pendingRemoval = null;
+      save(); render();
+    }
+    if (elimRun) { clearTimeout(elimRun.timer); elimRun.timer = setTimeout(elimRound, 450); }
+  }
+
+  $("spin").onclick = spin;
+  $("hub").onclick = spin;
+  $("close").onclick = closeModal;
+  $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+  // ---------- Paramètres ----------
+  // deux panneaux : « Fun » (✨) et « Paramètres » (⚙️) — un seul ouvert à la fois
+  const gear = $("gear"), pop = $("settingsPop"), funBtn = $("funBtn"), funPop = $("funPop");
+  const modesBtn = $("modesBtn"), modesPop = $("modesPop");
+  const POPS = [[gear, pop], [funBtn, funPop], [modesBtn, modesPop]];
+  const openPop = target => POPS.forEach(([b, p]) => {
+    const o = p === target;
+    p.classList.toggle("open", o); b.setAttribute("aria-expanded", o);
+  });
+  const setPop = open => openPop(open ? pop : null);
+  gear.addEventListener("click", () => openPop(pop.classList.contains("open") ? null : pop));
+  funBtn.addEventListener("click", () => openPop(funPop.classList.contains("open") ? null : funPop));
+  modesBtn.addEventListener("click", () => openPop(modesPop.classList.contains("open") ? null : modesPop));
+  document.addEventListener("click", e => { if (!e.target.closest(".settings")) setPop(false); });
+  // les listes se redessinent : ne pas fermer le panneau
+  [pop, funPop, modesPop].forEach(p => p.addEventListener("click", e => e.stopPropagation()));
+  document.querySelectorAll('input[name="sound"]').forEach(r => {
+    r.checked = r.value === soundName;
+    r.addEventListener("change", () => {
+      soundName = r.value; store.set("roue.sound", soundName);
+      // aperçu : quelques ticks qui ralentissent puis le son final
+      [0, 90, 200, 340].forEach(d => setTimeout(() => sfx().tick(), d));
+      setTimeout(() => sfx().final(), 560);
+    });
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && isFocus() && !$("modal").classList.contains("open") && !$("confirmModal").classList.contains("open") && !pasteModal.classList.contains("open")) setFocus(false);
+    if (e.key === "Escape") setPop(false);
+    if ((e.key === "Escape" || e.key === "Enter") && $("modal").classList.contains("open")) {
+      e.preventDefault(); closeModal();
+    }
+  });
+
+  // ---------- Confettis ----------
+  const cc = $("confetti"), cctx = cc.getContext("2d");
+  function confetti(main) {
+    cc.width = innerWidth; cc.height = innerHeight;
+    const colors = [main, "#f6cd4c", "#ffffff", "#e23a48", "#1c1b29"];
+    const parts = Array.from({ length: 140 }, () => ({
+      x: innerWidth / 2, y: innerHeight / 2.4,
+      vx: (Math.random() - .5) * 16, vy: -Math.random() * 14 - 4,
+      s: 5 + Math.random() * 6, r: Math.random() * TAU, vr: (Math.random() - .5) * .4,
+      c: colors[Math.floor(Math.random() * colors.length)]
+    }));
+    const t0 = performance.now();
+    (function frameC(now) {
+      cctx.clearRect(0, 0, cc.width, cc.height);
+      parts.forEach(p => {
+        p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        cctx.save(); cctx.translate(p.x, p.y); cctx.rotate(p.r);
+        cctx.fillStyle = p.c; cctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); cctx.restore();
+      });
+      if (now - t0 < 3000) requestAnimationFrame(frameC);
+      else cctx.clearRect(0, 0, cc.width, cc.height);
+    })(t0);
+  }
+
+  // ---------- Init ----------
+  setupCanvas(frame, fctx); setupCanvas(wheel, wctx);
+  drawFrame(); render(); applyRotation();
+  // 4) les ampoules clignotent plus vite pendant que la roue tourne
+  (function blink() {
+    lightPhase = (lightPhase + 1) % 2; drawFrame();
+    setTimeout(blink, spinning ? 150 : 600);
+  })();
+  document.fonts && document.fonts.load("800 20px Poppins").then(() => drawWheel());
+})();
+</script>
+</body>
+</html>
